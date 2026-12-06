@@ -107,6 +107,7 @@
     if (w) return { k, d: 'w', ten: w.ten, ngan: w.ten, mo: w.mo, u: [w.url], huy: 'THẾ GIỚI', mau: MAU_KENH.w, theGioi: true };
     return null;
   }
+  DS.show = DS.show.filter(x => !(x.nguon === 'vov' && /^vovplus:/.test(x.id))); // VOV+ chưa lấy được tập
   const SHOW_MAP = {};
   DS.show.forEach(x => { SHOW_MAP[x.s] = x; });
   const dOfShow = x => x.nguon === 'voh' ? 0 : x.nguon === 'vov' ? 1 : 2;
