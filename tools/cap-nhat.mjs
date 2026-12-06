@@ -120,6 +120,7 @@ function tapTuTrang(html) {
   }
   return [...ds.values()];
 }
+function ngayTuTep(a) { const m = /\/(20\d\d)\/(\d\d)\/(\d\d)\//.exec(a || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; }
 async function capVov(sh) {
   if (sh.id.startsWith('vovplus:')) return capVovPlus(sh);
   const cu = docCu(sh.s);
@@ -131,14 +132,14 @@ async function capVov(sh) {
   for (const x of tap) {
     const u = 'vov' + x.id;
     const c = daCo.get(u);
-    if (c && c.a) { ds.push(c); continue; }
+    if (c && c.a) { const n = ngayTuTep(c.a); if (n) { c.ts = n; c.mo = ngayChu(n); } ds.push(c); continue; }
     let trang = '';
     try { trang = await lay(VOV + x.duong); } catch (e) { continue; }
     ghiDo('vov-tap-' + x.id + '.html', trang);
     const a = (trang.match(TAI_RE) || []).find(y => !/quangcao|ads\./i.test(y)) || '';
     const t = x.t || giaiMa((/<title>([\s\S]*?)<\/title>/i.exec(trang) || [])[1]).replace(/\s*[-|].*VOV.*$/i, '');
     const nd = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(trang);
-    const ts = nd ? Date.UTC(+nd[3], +nd[2] - 1, +nd[1]) : 0;
+    const ts = ngayTuTep(a) || (nd ? Date.UTC(+nd[3], +nd[2] - 1, +nd[1]) : 0);
     ds.push({ u, a, t, ts, mo: ts ? ngayChu(ts) : '' });
   }
   return ghi(sh.s, ds.concat([...daCo.values()].filter(x => !ds.some(y => y.u === x.u))), tap.length);
