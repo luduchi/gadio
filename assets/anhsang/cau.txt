@@ -1,0 +1,47 @@
+# Ánh sáng Tâm có sẵn — câu chọn từ sách A New Earth (Eckhart Tolle): mã TAB ms TAB chữ TAB chỗ ngắt hơi (ms)
+c001	18620	Một phần quan trọng của sự thức tỉnh là nhận ra phần chưa tỉnh thức trong chính bạn, tức là cái bản ngã đang suy nghĩ, đang nói năng, đang hành động. Và cũng là nhận ra những lối suy nghĩ mà cả xã hội đã in sâu vào mỗi người, chính những lối nghĩ ấy cứ giữ ta mãi trong cơn mê.	1940-2290,3970-4140,4890-5570,7610-8050,8770-9190,9860-10760,14820-15540
+c002	11180	Bạn không thể chống lại bản ngã mà thắng được, cũng như bạn không thể chống lại bóng tối. Chỉ cần ánh sáng của ý thức là đủ. Và bạn chính là ánh sáng ấy.	2230-3010,5090-5930,7920-8960,9500-9790
+c003	13260	Vì vậy, khi bạn tỉnh táo lặng ngắm một bông hoa, một viên pha lê hay một chú chim mà không gọi tên nó trong đầu, nó sẽ trở thành ô cửa đưa bạn vào cõi vô tướng.	620-1130,3290-3890,4830-5370,6290-6660,8220-9060,10850-11240
+c004	16170	Dịch sát nghĩa từ tiếng Hy Lạp cổ, thứ tiếng dùng để viết Kinh Tân Ước, phạm tội nghĩa là trượt đích, như người bắn cung trật hồng tâm. Vậy phạm tội là bỏ lỡ điều cốt lõi của kiếp làm người.	2250-2770,3820-3980,4700-5750,7020-7170,7530-8370,10360-11590,12890-13300
+c005	10280	Bạn không trở nên tốt bằng cách cố gắng làm người tốt, mà bằng cách tìm thấy sự tốt lành vốn đã có sẵn bên trong mình, rồi để nó tự tỏa ra.	2960-3710,4190-4370,7370-8110
+c006	10610	Thành tựu lớn nhất của nhân loại không phải là những công trình nghệ thuật, khoa học hay công nghệ, mà là việc nhận ra sự lệch lạc, sự điên rồ của chính mình.	3750-4400,4740-4980,5650-6480,8370-8810
+c007	7090	Ở đây chúng ta cần hiểu rằng cõi trời không phải là một nơi chốn, mà là cõi bên trong của ý thức.	1640-2450,4510-5070
+c008	11740	Trời mới, đó là sự xuất hiện của một trạng thái ý thức đã được chuyển hóa nơi con người. Còn đất mới, đó là hình ảnh phản chiếu của nó trong thế giới vật chất.	820-1440,4050-4230,6010-7040,7820-8340
+c009	7384	Khi ấy tôi chưa nhận ra rằng suy nghĩ mà không có sự tỉnh thức chính là vấn đề lớn nhất của kiếp người.	1800-2520,4450-5130,6360-6520
+c010	7620	Vì thế, nhiều khi thứ bạn mua không phải là một món hàng, mà là một thứ giúp cái tôi của mình thêm phần nổi bật.	820-1050,3910-4380
+c011	19770	Cứ mãi khao khát có thêm, mãi muốn tăng trưởng không ngừng mà chẳng hề kìm lại, đó là một sự rối loạn, một căn bệnh. Tế bào ung thư cũng mắc đúng căn bệnh đó. Nó chỉ biết sinh sôi, mà không hay rằng mình đang tự hủy diệt khi phá hủy chính cơ thể mà nó thuộc về.	1770-2190,5310-5950,7410-8000,8780-9700,12220-13080,14220-14640
+c012	14580	Hãy để ý xem bạn có thường làm như vô tình nhắc đến những thứ mình sở hữu, hoặc đem chúng ra khoe, để thấy mình có giá trị hơn trong mắt người khác, rồi qua họ, thấy mình có giá trị hơn trong mắt chính mình hay không.	1130-1490,4730-5330,6620-7090,9390-10080,11120-11640
+c013	7350	Sự giận dữ và thái độ chống chế của cô ấy là dấu hiệu cho thấy bản ngã vẫn đang nói thay cô.	2890-3280,4560-4940
+c014	4635	Sự hiện hữu là để cảm nhận. Suy nghĩ không thể chạm tới nó.	1960-2530
+c015	6335	Cuộc đời sẽ mang đến cho bạn đúng những trải nghiệm giúp ích nhiều nhất cho sự trưởng thành của ý thức nơi bạn.	3720-4010
+c016	13430	Cảm giác kiêu hãnh, nhu cầu phải nổi bật, cái cảm giác mình lớn hơn khi hơn người và nhỏ lại khi kém người, không đúng cũng chẳng sai, đó chính là bản ngã.	1080-1530,2750-3580,5870-6360,8150-8870,9410-10040,10910-11570
+c017	17590	Bản ngã không sai, nó chỉ vô thức mà thôi. Khi bạn quan sát thấy bản ngã trong mình, là bạn đã bắt đầu vượt lên trên nó. Đừng xem bản ngã quá nặng nề. Khi bắt gặp mình đang hành xử theo bản ngã, hãy mỉm cười.	1470-1960,3440-4530,6610-7140,9390-10530,12490-13440,13930-14080,15900-16470
+c018	14140	Trên hết, hãy biết rằng bản ngã không phải là chuyện cá nhân. Nó không phải là con người thật của bạn. Nếu bạn xem bản ngã là vấn đề của riêng mình, thì đó lại cũng chính là bản ngã.	480-1150,4070-4910,6540-6710,7190-8210,10940-11500,12070-12540
+c019	12420	Dù thế nào đi nữa, bạn cũng đang kể một câu chuyện, trong đó ý niệm "tôi" và ý niệm "tòa nhà" hòa làm một. Khái niệm sở hữu trong đầu chúng ta vận hành đúng như vậy.	1240-1660,3300-3930,4890-5040,5360-5680,6890-7130,7780-8850
+c020	13260	Chúa Giêsu nói: "Phúc cho ai có tâm hồn nghèo khó, vì Nước Trời là của họ." Tâm hồn nghèo khó nghĩa là bên trong không còn mang vác gì, không còn đồng hóa mình với bất cứ thứ gì.	1010-1440,3560-3810,5200-6280,7400-7760,9920-10470
+c021	8590	Cho rằng mình đúng còn người khác sai là một trong những lối nghĩ chủ yếu của bản ngã, một trong những biểu hiện chính của sự vô thức.	1070-1420,2480-2850,5490-6010
+c022	2450	Bản ngã sống nhờ sự so sánh.	
+c023	18910	Bạn muốn biết làm sao để buông bỏ sự bám víu vào đồ vật. Đừng cố làm gì cả. Không thể được đâu. Sự bám víu sẽ tự rơi rụng khi bạn không còn tìm kiếm bản thân mình trong những thứ đó nữa. Còn bây giờ, chỉ cần nhận biết rằng mình đang bám víu là đủ.	3250-4260,5520-6170,7130-7750,13400-14310,15010-15460,16710-16930,17990-18160
+c024	14900	Nếu bạn nhận biết được rằng mình đang đồng hóa với một thứ gì đó, thì sự đồng hóa ấy không còn trọn vẹn nữa. Tôi là sự nhận biết, đang nhận biết rằng có sự bám víu. Đó là khởi đầu của sự chuyển hóa ý thức.	1450-1760,3830-4390,6740-7610,7950-8320,9100-9750,11770-12420
+c025	11250	Những ai đồng hóa mình với nhan sắc, sức vóc hay tài năng sẽ khổ đau khi những thứ ấy bắt đầu phai tàn rồi mất đi, mà dĩ nhiên sẽ có ngày chúng như vậy.	1910-2420,2840-3320,4010-4430,7080-7300,7960-8680,9470-9670
+c026	15330	Nếu bạn không xem thân thể là chính con người mình, thì khi nhan sắc phai tàn, sức lực suy giảm, hay cơ thể không còn làm được gì, điều đó sẽ không hề làm lung lay cảm nhận của bạn về giá trị bản thân hay về việc mình là ai.	2690-3260,4660-5160,6320-6760,8480-9250,13160-13720
+c027	8444	Nếu bạn chưa quen với việc cảm nhận thân thể bên trong, hãy nhắm mắt lại một lúc và xem thử có sự sống trong đôi bàn tay mình hay không.	2790-3380,4470-5110
+c028	5700	Nếu bạn giữ sự chú ý nơi đôi bàn tay một lúc, cảm giác sống động ấy sẽ mạnh dần lên.	2490-3220
+c029	8510	Sau đó chuyển sự chú ý xuống đôi bàn chân, giữ ở đó chừng một phút, rồi bắt đầu cảm nhận cả tay lẫn chân cùng một lúc.	700-1040,2930-3640,4820-5480
+c030	5170	Hãy tập thành thói quen cảm nhận thân thể bên trong, càng thường xuyên càng tốt.	2810-3460
+c031	12490	Nhận biết thân thể không chỉ giúp bạn neo mình trong giây phút hiện tại, mà còn là cánh cửa thoát ra khỏi nhà tù của bản ngã. Nó còn giúp tăng cường hệ miễn dịch và khả năng tự chữa lành của cơ thể.	3680-4260,7320-8200,8680-8830,9820-10220
+c032	8490	Bản ngã xuất hiện khi cảm nhận về sự hiện hữu, về Tôi Là, vốn là ý thức vô tướng, bị lẫn lộn với hình tướng.	2990-3310,3490-3650,4240-4800,6230-6830
+c033	6044	Khi bạn nhận biết rằng mình đang suy nghĩ, thì sự nhận biết ấy không phải là một phần của suy nghĩ.	2410-2950
+c034	4535	Giữa hoàn cảnh như thế, sao tôi lại có thể cảm thấy bình an đến vậy.	1350-1930
+c035	9650	Sự thật sâu xa nhất về con người bạn không nằm ở "tôi là thế này" hay "tôi là thế kia", mà chỉ đơn giản là "Tôi Là".	1260-1440,2400-2930,3790-4070,4980-5330,5640-5800,6650-7300,8390-8790
+c036	3480	Nếu cửa chớp đóng kín, ánh nắng không thể lọt vào.	1400-1760
+c037	6500	Khi bên trong bạn thôi kháng cự, khi bạn buông xả, một chiều kích mới của ý thức sẽ mở ra.	1810-2330,3390-3950
+c038	4990	Than phiền là một trong những cách bản ngã ưa dùng nhất để tự củng cố chính nó.	3020-3220
+c039	5300	Thay vì bỏ qua sự vô thức nơi người khác, bạn lại biến nó thành bản chất của họ.	2310-2920
+c040	10900	Không phản ứng trước bản ngã của người khác là một trong những cách hiệu quả nhất, không chỉ để vượt lên bản ngã của chính mình, mà còn để làm tan dần bản ngã chung của cả nhân loại.	2180-2690,4260-4730,6840-7400
+c041	15610	Một người trở thành kẻ thù khi bạn xem sự vô thức của họ, tức bản ngã, là chuyện nhắm vào cá nhân mình. Không phản ứng không phải là yếu đuối, mà là sức mạnh. Một tên gọi khác của không phản ứng là sự tha thứ.	3570-4010,4860-5310,6910-7750,8710-8890,10000-10450,11340-12180,13990-14270
+c042	5960	Mỗi khi để ý thấy giọng nói ấy, bạn cũng sẽ nhận ra rằng mình không phải là giọng nói đó.	1870-2230
+c043	5840	Hễ có bản ngã là thiếu tỉnh thức. Tỉnh thức và bản ngã không thể cùng tồn tại.	2140-3000
+c044	27395	Bạn cần thành thật với chính mình mới thấy được mình có còn ôm giữ nỗi oán giận nào không, có ai trong đời mà mình chưa hoàn toàn tha thứ, một người mình vẫn xem là kẻ thù hay không. Nếu có, hãy nhận biết nỗi oán giận ấy ở cả hai tầng, suy nghĩ lẫn cảm xúc. Nghĩa là nhận ra những suy nghĩ đang nuôi sống nó, và cảm nhận thứ cảm xúc vốn là phản ứng của cơ thể trước những suy nghĩ ấy.	1670-2060,5290-6040,8860-9550,12060-13000,13600-14060,16830-17230,18630-19390,22270-22750,24170-24430
+c045	14205	Quá khứ không có sức mạnh ngăn bạn sống trọn vẹn trong hiện tại. Chỉ có nỗi oán giận về quá khứ mới làm được điều đó. Mà oán giận, rốt cuộc, chỉ là gánh nặng của những suy nghĩ và cảm xúc cũ.	3650-4490,7350-8440,9310-9850,10430-11040,13440-13600
+c046	7195	Bản ngã nào cũng là bậc thầy trong việc chỉ thấy những gì mình muốn thấy và diễn giải sai lệch mọi chuyện.	4260-5000
