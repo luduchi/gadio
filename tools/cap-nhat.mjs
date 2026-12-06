@@ -16,6 +16,7 @@ const gioiHan = +process.argv[3] || 0;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const GIU_TOI_DA = 120;
 
+const HET_GIO = Date.now() + (+process.env.GADIO_PHUT || 38) * 60000; // dừng nhận show mới để kịp lưu
 const nghi = ms => new Promise(r => setTimeout(r, ms));
 async function lay(url, kieu = 'text', lan = 3) {
   for (let i = 0; i < lan; i++) {
@@ -34,7 +35,7 @@ async function lay(url, kieu = 'text', lan = 3) {
 }
 async function chayGioiHan(ds, n, fn) {
   let i = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (i < ds.length) { const x = ds[i++]; try { await fn(x); } catch (e) { console.log('  lỗi', x.ten || x, e.message); } } }));
+  await Promise.all(Array.from({ length: n }, async () => { while (i < ds.length && Date.now() < HET_GIO) { const x = ds[i++]; try { await fn(x); } catch (e) { console.log('  lỗi', x.ten || x, e.message); } } }));
 }
 const docCu = s => { try { return JSON.parse(fs.readFileSync(path.join(thuMuc, s + '.json'), 'utf8')); } catch (e) { return null; } };
 function ghi(s, ds, tong) {
@@ -65,7 +66,7 @@ async function capVoh(sh) {
   const trangDau = await lay(VOH_API + 'GetProgramDetail?categoryUniqId=' + encodeURIComponent(sh.id) + '&page=1', 'json');
   const rl = (trangDau.data || {}).radioList || {};
   let ds = (rl.data || []).map(vohTap);
-  const soTrang = Math.min(rl.totalPages || 1, cu ? 1 : 4); // lần đầu lấy 4 trang, sau đó chỉ trang mới nhất
+  const soTrang = Math.min(rl.totalPages || 1, cu ? 1 : 2); // lần đầu lấy 2 trang, sau đó chỉ trang mới nhất
   for (let p = 2; p <= soTrang; p++) {
     const j = await lay(VOH_API + 'GetProgramDetail?categoryUniqId=' + encodeURIComponent(sh.id) + '&page=' + p, 'json');
     ds = ds.concat((((j.data || {}).radioList || {}).data || []).map(vohTap));
@@ -155,9 +156,10 @@ const bd = Date.now();
 const nhom = { voh: [], vov: [], rss: [] };
 SHOW.forEach(x => { if (!chiLoai || x.nguon === chiLoai) nhom[x.nguon].push(x); });
 const tom = {};
-for (const [loai, fn, song] of [['voh', capVoh, 6], ['rss', capRss, 4], ['vov', capVov, 3]]) {
+for (const [loai, fn, song] of [['rss', capRss, 4], ['vov', capVov, 3], ['voh', capVoh, 8]]) {
   let ds = nhom[loai];
   if (gioiHan) ds = ds.slice(0, gioiHan);
+  ds = ds.slice().sort((a, b) => (docCu(a.s) ? 1 : 0) - (docCu(b.s) ? 1 : 0));
   let ok = 0, tap = 0;
   console.log('== ' + loai + ': ' + ds.length + ' show');
   await chayGioiHan(ds, song, async sh => { const n = await fn(sh); if (n) ok++; tap += n; console.log('  ' + sh.ten + ': ' + n + ' tập'); });
