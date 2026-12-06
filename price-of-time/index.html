@@ -55,6 +55,15 @@ button,select{font:inherit;color:inherit}
 .ans{display:none;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:17px}
 .ans b{color:var(--acc)}
 .card.open .ans{display:block}
+.card.lv .ans{display:block}
+.blank{display:inline-block;min-width:2.5em;padding:0 .35em;margin:0 1px;border-radius:5px;background:var(--q);border-bottom:2px dashed var(--acc);color:transparent;cursor:pointer;user-select:none;line-height:1.35}
+.blank.on{color:var(--acc);background:transparent;border-bottom:2px solid var(--acc);font-weight:600}
+.showall{margin-top:14px;min-height:44px;border:1px solid var(--acc);color:var(--acc);background:none;border-radius:10px;font-weight:600;cursor:pointer;font-size:15px}
+.lvl{display:flex;gap:6px;margin-top:10px}
+.lvl button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-size:15px;line-height:1.15}
+.lvl button small{display:block;font-size:11px;color:var(--mut)}
+.lvl button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.lvl button[aria-pressed=true] small{color:#c4cde4}
 .hint{margin-top:auto;padding-top:16px;font-size:13px;color:var(--mut)}
 .card.open .hint{display:none}
 .grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
@@ -93,6 +102,7 @@ h4{font-size:17px;margin:26px 0 8px}
 
 <section id="vCard" hidden>
 <div class="pick" style="margin-top:10px"><div class="seg" role="group" aria-label="Chế độ"><button id="mDue" aria-pressed="true">Đến hạn</button><button id="mAll" aria-pressed="false">Lướt hết</button></div></div>
+<div class="lvl" role="group" aria-label="Mức độ thẻ"><button data-l="1" aria-pressed="true">Dễ<small>che vài từ khoá</small></button><button data-l="2" aria-pressed="false">Bình thường<small>che nhiều hơn</small></button><button data-l="3" aria-pressed="false">Khó<small>ẩn cả đáp án</small></button></div>
 <div class="stats"><span><b id="sDue">0</b> đến hạn</span><span><b id="sNew">0</b> thẻ mới</span><span><b id="sDone">0</b>/<span id="sAll">0</span> đã thuộc</span></div>
 <div class="card" id="card" tabindex="0" role="button" aria-label="Lật thẻ"></div>
 <div class="grade" id="grade">
@@ -149,15 +159,38 @@ function next(){open=false;card.classList.remove("open");cur=queue.shift();
  gr.querySelectorAll("button").forEach(b=>b.disabled=true);
  if(cur===undefined){card.innerHTML='<div class="empty"><div class="qs" style="margin:0">Xong lượt ôn này</div><p>Chọn chương khác, hoặc bấm “Lướt hết” để xem lại toàn bộ.</p></div>';$("info").textContent="";stats();return}
  const c=C[cur],s=st(cur);
- card.innerHTML='<div class="chap"><div class="l"><span>'+chName(c[0])+'</span><span>'+c[1]+'</span></div><div class="r">'+(s.b<0?"Thẻ mới":"Hộp "+(s.b+1))+'</div></div><div class="qs">'+c[2]+'</div><div class="ans">'+c[3]+quote(c)+'</div><div class="hint">Chạm để xem đáp án</div>';
+ card.innerHTML='<div class="chap"><div class="l"><span>'+chName(c[0])+'</span><span>'+c[1]+'</span></div><div class="r">'+(s.b<0?"Thẻ mới":"Hộp "+(s.b+1))+'</div></div><div class="qs">'+c[2]+'</div><div class="ans"></div>'+(lvl===3?'<div class="hint">Chạm để xem đáp án</div>':'<button class="showall">Hiện đáp án đầy đủ</button><div class="hint">Đoán từ bị che rồi chạm vào ô để kiểm tra</div>');
+ const a=card.querySelector(".ans");if(lvl===3){a.innerHTML=c[3]+quote(c)}else{a.innerHTML=c[3];cloze(a,lvl)}
+ card.classList.toggle("lv",lvl!==3);
  const b=Math.max(s.b,1);$("gN").textContent=IV[Math.min(b+1,6)]+" ngày";$("gE").textContent=IV[Math.min(b+2,6)]+" ngày";
  $("info").textContent="Còn "+(queue.length+1)+" thẻ trong lượt";stats()}
-function flip(){if(cur===undefined)return;open=!open;card.classList.toggle("open",open);gr.querySelectorAll("button").forEach(b=>b.disabled=!open)}
-function grade(g){if(cur===undefined||!open)return;const s=st(cur);let b=Math.max(s.b,0);
+let lvl=1;try{lvl=+localStorage.getItem("pot-lvl")||1}catch(e){}
+function cloze(root,L){
+ const bs=[...root.querySelectorAll("b")];let pick=L===1?bs.filter((b,i)=>i%2===0):bs.slice();
+ const blank=t=>{const s=document.createElement("span");s.className="blank";s.textContent=t;s.style.minWidth=Math.min(12,Math.max(2.5,t.length*.55))+"em";return s};
+ pick.forEach(b=>b.replaceWith(blank(b.textContent)));
+ if(L===2||pick.length===0){
+  const re=L===2?/(\d[\d.,]*\s?(%|tỷ|triệu|nghìn|lần|năm)?|\b[A-ZĐ][a-zà-ỹ]+(?:\s[A-ZĐ][a-zà-ỹ]+)*)/g:/\d[\d.,]*\s?(%|tỷ|triệu|nghìn|lần|năm)?/g;
+  const walk=n=>{[...n.childNodes].forEach(ch=>{if(ch.nodeType===3){const t=ch.textContent;let m,last=0,frag=document.createDocumentFragment(),hit=0;re.lastIndex=0;
+   while((m=re.exec(t))){const w=m[0];const before=t.slice(0,m.index).trimEnd();const sentStart=/[.:!?;(—]$|^$/.test(before);
+    if(/^\d/.test(w)||(!sentStart&&w.length>2)){frag.append(t.slice(last,m.index),blank(w));last=m.index+w.length;hit++;if(L===1&&hit)break}}
+   if(hit){frag.append(t.slice(last));ch.replaceWith(frag)}}else if(ch.nodeType===1&&!ch.classList.contains("blank")&&ch.tagName!=="BLOCKQUOTE")walk(ch)})};
+  walk(root)}
+ if(!root.querySelector(".blank")){const w=root.textContent.split(/\s+/).filter(x=>x.length>3);}
+}
+function enable(){gr.querySelectorAll("button").forEach(b=>b.disabled=false)}
+function flip(e){if(cur===undefined)return;
+ if(lvl!==3){const bl=e&&e.target.closest&&e.target.closest(".blank");if(bl){bl.classList.add("on");if(!card.querySelector(".blank:not(.on)"))enable();return}
+  if(e&&e.target.closest&&e.target.closest(".showall")){const a=card.querySelector(".ans");a.innerHTML=C[cur][3]+quote(C[cur]);e.target.remove();open=true;enable()}return}
+ open=!open;card.classList.toggle("open",open);gr.querySelectorAll("button").forEach(b=>b.disabled=!open)}
+document.querySelectorAll(".lvl button").forEach(b=>b.addEventListener("click",()=>{lvl=+b.dataset.l;try{localStorage.setItem("pot-lvl",lvl)}catch(e){}
+ document.querySelectorAll(".lvl button").forEach(x=>x.setAttribute("aria-pressed",x===b));if(cur!==undefined){queue.unshift(cur);total++;next();total--}}));
+setTimeout(()=>document.querySelectorAll(".lvl button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.l===lvl)),0);
+function grade(g){if(cur===undefined||gr.querySelector("button").disabled)return;const s=st(cur);let b=Math.max(s.b,0);
  if(g===0){b=0;queue.splice(Math.min(3,queue.length),0,cur);total++}else if(g===1)b=Math.min(b,1)||1;else if(g===2)b=Math.min(Math.max(b,1)+1,6);else b=Math.min(Math.max(b,1)+2,6);
  const days=g===0?0:g===1?1:IV[b];S[cur]={b,n:Date.now()+days*DAY-36e5};save();next()}
 card.addEventListener("click",flip);
-card.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();flip()}});
+card.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(lvl===3)flip();else flip({target:card.querySelector(".showall")||card})}});
 document.addEventListener("keydown",e=>{if(view!=="card"||e.target===sel)return;const k={"1":0,"2":1,"3":2,"4":3}[e.key];if(k!==undefined)grade(k)});
 gr.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.disabled)grade(+b.dataset.g)});
 $("chs").addEventListener("click",e=>{const b=e.target.closest(".ch");if(!b)return;sel.value=b.dataset.c;setMode("all");scrollTo({top:0,behavior:"smooth"})});
