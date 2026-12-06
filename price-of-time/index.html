@@ -73,6 +73,11 @@ button,select{font:inherit;color:inherit}
 .grade .g0{border-color:var(--acc);color:var(--acc)}
 .bar{height:6px;background:var(--line);border-radius:3px;margin-top:14px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.pos{margin-left:auto;align-self:center;text-align:right;font-size:14px;color:var(--mut);line-height:1.3}
+.pos b{color:var(--ink);font-size:18px}
+.cnav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cnav button{min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:15px;font-weight:600;cursor:pointer}
+.cnav button:disabled{opacity:.35}
 .foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:13px;color:var(--mut)}
 .foot button{background:none;border:0;color:var(--mut);text-decoration:underline;min-height:44px;padding:0;cursor:pointer}
 .empty{text-align:center;padding-top:30px;color:var(--mut)}
@@ -101,10 +106,11 @@ h4{font-size:17px;margin:26px 0 8px}
 </section>
 
 <section id="vCard" hidden>
-<div class="pick" style="margin-top:10px"><div class="seg" role="group" aria-label="Chế độ"><button id="mDue" aria-pressed="true">Đến hạn</button><button id="mAll" aria-pressed="false">Lướt hết</button></div></div>
+<div class="pick" style="margin-top:10px"><div class="seg" role="group" aria-label="Chế độ"><button id="mDue" aria-pressed="true">Đến hạn</button><button id="mAll" aria-pressed="false">Lướt hết</button></div><div class="pos" id="pos"></div></div>
 <div class="lvl" role="group" aria-label="Mức độ thẻ"><button data-l="1" aria-pressed="true">Dễ<small>che vài từ khoá</small></button><button data-l="2" aria-pressed="false">Bình thường<small>che nhiều hơn</small></button><button data-l="3" aria-pressed="false">Khó<small>ẩn cả đáp án</small></button></div>
 <div class="stats"><span><b id="sDue">0</b> đến hạn</span><span><b id="sNew">0</b> thẻ mới</span><span><b id="sDone">0</b>/<span id="sAll">0</span> đã thuộc</span></div>
 <div class="card" id="card" tabindex="0" role="button" aria-label="Lật thẻ"></div>
+<div class="cnav"><button id="cPrev">← Câu trước</button><button id="cNext">Câu sau →</button></div>
 <div class="grade" id="grade">
 <button class="g0" data-g="0">Quên<small>ôn lại ngay</small></button>
 <button data-g="1">Khó<small>1 ngày</small></button>
@@ -145,25 +151,31 @@ function renderNote(){let id=sel.value;if(id==="all"){id="0";sel.value="0"}
 $("prev").addEventListener("click",()=>{const i=CH.findIndex(x=>x[0]===sel.value);if(i>0){sel.value=CH[i-1][0];renderNote();scrollTo(0,0)}});
 $("next").addEventListener("click",()=>{const i=CH.findIndex(x=>x[0]===sel.value);if(i<CH.length-1){sel.value=CH[i+1][0];renderNote();scrollTo(0,0)}});
 /* ---- Ôn thẻ ---- */
-let mode="due",queue=[],cur,open=false,total=0;
+let mode="due",seq=[],pos=0,cur,open=false;
 const st=i=>S[i]||{b:-1,n:0};
 const isDue=i=>{const s=st(i);return s.b<0||s.n<=Date.now()};
 function stats(){let d=0,n=0,k=0;C.forEach((c,i)=>{const s=st(i);if(s.b<0)n++;else if(s.n<=Date.now())d++;if(s.b>=3)k++});
  $("sDue").textContent=d;$("sNew").textContent=n;$("sDone").textContent=k;$("sAll").textContent=C.length;
  $("chs").innerHTML=CH.map(c=>{const ids=C.map((x,i)=>x[0]===c[0]?i:-1).filter(i=>i>=0);const seen=ids.filter(i=>st(i).b>=0).length,known=ids.filter(i=>st(i).b>=3).length;
   return '<button class="ch" data-c="'+c[0]+'"><span class="t">'+c[1]+' · '+c[2]+'</span><span><span class="m"><i style="width:'+(known/ids.length*100)+'%"></i></span><small style="color:var(--mut)">'+seen+'/'+ids.length+' đã học</small></span></button>'}).join("")}
-function build(){const v=sel.value;queue=C.map((c,i)=>i).filter(i=>(v==="all"||C[i][0]===v)&&(mode==="all"||isDue(i)));
- if(mode==="due")queue.sort((a,b)=>(st(a).b<0)-(st(b).b<0)||a-b);total=queue.length;next()}
-function next(){open=false;card.classList.remove("open");cur=queue.shift();
- const done=total-queue.length-(cur===undefined?0:1);$("bar").style.width=(total?done/total*100:100)+"%";
+function build(){const v=sel.value;seq=C.map((c,i)=>i).filter(i=>(v==="all"||C[i][0]===v)&&(mode==="all"||isDue(i)));
+ if(mode==="due")seq.sort((a,b)=>(st(a).b<0)-(st(b).b<0)||a-b);pos=0;render()}
+function render(){open=false;card.classList.remove("open");cur=seq[pos];
+ $("bar").style.width=(seq.length?Math.min(pos,seq.length)/seq.length*100:100)+"%";
+ $("cPrev").disabled=pos===0;$("cNext").disabled=pos>=seq.length;
  gr.querySelectorAll("button").forEach(b=>b.disabled=true);
- if(cur===undefined){card.innerHTML='<div class="empty"><div class="qs" style="margin:0">Xong lượt ôn này</div><p>Chọn chương khác, hoặc bấm “Lướt hết” để xem lại toàn bộ.</p></div>';$("info").textContent="";stats();return}
+ if(cur===undefined){card.innerHTML='<div class="empty"><div class="qs" style="margin:0">Xong lượt ôn này</div><p>Bấm “Câu trước” để xem lại, chọn chương khác, hoặc bấm “Lướt hết” để xem toàn bộ.</p></div>';
+  $("pos").innerHTML=seq.length?'Đã xong <b>'+seq.length+'</b> thẻ':'Không có thẻ đến hạn';$("info").textContent="";stats();return}
  const c=C[cur],s=st(cur);
+ const chIds=C.map((x,i)=>x[0]===c[0]?i:-1).filter(i=>i>=0),k=chIds.indexOf(cur)+1;
+ $("pos").innerHTML='Thẻ <b>'+k+'</b>/'+chIds.length+' của '+CH.find(x=>x[0]===c[0])[1]+'<br><small>Lượt này: '+(pos+1)+'/'+seq.length+'</small>';
  card.innerHTML='<div class="chap"><div class="l"><span>'+chName(c[0])+'</span><span>'+c[1]+'</span></div><div class="r">'+(s.b<0?"Thẻ mới":"Hộp "+(s.b+1))+'</div></div><div class="qs">'+c[2]+'</div><div class="ans"></div>'+(lvl===3?'<div class="hint">Chạm để xem đáp án</div>':'<button class="showall">Hiện đáp án đầy đủ</button><div class="hint">Đoán từ bị che rồi chạm vào ô để kiểm tra</div>');
  const a=card.querySelector(".ans");if(lvl===3){a.innerHTML=c[3]+quote(c)}else{a.innerHTML=c[3];cloze(a,lvl)}
  card.classList.toggle("lv",lvl!==3);
  const b=Math.max(s.b,1);$("gN").textContent=IV[Math.min(b+1,6)]+" ngày";$("gE").textContent=IV[Math.min(b+2,6)]+" ngày";
- $("info").textContent="Còn "+(queue.length+1)+" thẻ trong lượt";stats()}
+ $("info").textContent="Còn "+(seq.length-pos)+" thẻ trong lượt";stats()}
+$("cPrev").addEventListener("click",()=>{if(pos>0){pos--;render()}});
+$("cNext").addEventListener("click",()=>{if(pos<seq.length){pos++;render()}});
 let lvl=1;try{lvl=+localStorage.getItem("pot-lvl")||1}catch(e){}
 function cloze(root,L){
  const bs=[...root.querySelectorAll("b")];let pick=L===1?bs.filter((b,i)=>i%2===0):bs.slice();
@@ -176,7 +188,6 @@ function cloze(root,L){
     if(/^\d/.test(w)||(!sentStart&&w.length>2)){frag.append(t.slice(last,m.index),blank(w));last=m.index+w.length;hit++;if(L===1&&hit)break}}
    if(hit){frag.append(t.slice(last));ch.replaceWith(frag)}}else if(ch.nodeType===1&&!ch.classList.contains("blank")&&ch.tagName!=="BLOCKQUOTE")walk(ch)})};
   walk(root)}
- if(!root.querySelector(".blank")){const w=root.textContent.split(/\s+/).filter(x=>x.length>3);}
 }
 function enable(){gr.querySelectorAll("button").forEach(b=>b.disabled=false)}
 function flip(e){if(cur===undefined)return;
@@ -184,14 +195,14 @@ function flip(e){if(cur===undefined)return;
   if(e&&e.target.closest&&e.target.closest(".showall")){const a=card.querySelector(".ans");a.innerHTML=C[cur][3]+quote(C[cur]);e.target.remove();open=true;enable()}return}
  open=!open;card.classList.toggle("open",open);gr.querySelectorAll("button").forEach(b=>b.disabled=!open)}
 document.querySelectorAll(".lvl button").forEach(b=>b.addEventListener("click",()=>{lvl=+b.dataset.l;try{localStorage.setItem("pot-lvl",lvl)}catch(e){}
- document.querySelectorAll(".lvl button").forEach(x=>x.setAttribute("aria-pressed",x===b));if(cur!==undefined){queue.unshift(cur);total++;next();total--}}));
+ document.querySelectorAll(".lvl button").forEach(x=>x.setAttribute("aria-pressed",x===b));render()}));
 setTimeout(()=>document.querySelectorAll(".lvl button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.l===lvl)),0);
 function grade(g){if(cur===undefined||gr.querySelector("button").disabled)return;const s=st(cur);let b=Math.max(s.b,0);
- if(g===0){b=0;queue.splice(Math.min(3,queue.length),0,cur);total++}else if(g===1)b=Math.min(b,1)||1;else if(g===2)b=Math.min(Math.max(b,1)+1,6);else b=Math.min(Math.max(b,1)+2,6);
- const days=g===0?0:g===1?1:IV[b];S[cur]={b,n:Date.now()+days*DAY-36e5};save();next()}
+ if(g===0){b=0;seq.splice(Math.min(pos+4,seq.length),0,cur)}else if(g===1)b=Math.min(b,1)||1;else if(g===2)b=Math.min(Math.max(b,1)+1,6);else b=Math.min(Math.max(b,1)+2,6);
+ const days=g===0?0:g===1?1:IV[b];S[cur]={b,n:Date.now()+days*DAY-36e5};save();pos++;render()}
 card.addEventListener("click",flip);
 card.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(lvl===3)flip();else flip({target:card.querySelector(".showall")||card})}});
-document.addEventListener("keydown",e=>{if(view!=="card"||e.target===sel)return;const k={"1":0,"2":1,"3":2,"4":3}[e.key];if(k!==undefined)grade(k)});
+document.addEventListener("keydown",e=>{if(view!=="card"||e.target===sel)return;if(e.key==="ArrowLeft"){$("cPrev").click();return}if(e.key==="ArrowRight"){$("cNext").click();return}const k={"1":0,"2":1,"3":2,"4":3}[e.key];if(k!==undefined)grade(k)});
 gr.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.disabled)grade(+b.dataset.g)});
 $("chs").addEventListener("click",e=>{const b=e.target.closest(".ch");if(!b)return;sel.value=b.dataset.c;setMode("all");scrollTo({top:0,behavior:"smooth"})});
 const setMode=m=>{mode=m;$("mDue").setAttribute("aria-pressed",m==="due");$("mAll").setAttribute("aria-pressed",m==="all");build()};
