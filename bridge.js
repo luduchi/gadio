@@ -246,9 +246,11 @@
   const ytLuc = kh => S.yt[kh] || 0;
   function ytDao(kh) { if (ytCo(kh)) { delete S.yt[kh]; luu(); return false; } S.yt[kh] = now(); luu(); return true; }
 
-  /* Thứ tự các đài ở màn đầu (DaiChinh) — không có ▶ Radio trên iPhone */
+  /* Thứ tự các đài ở màn đầu (DaiChinh) — ▶ Radio trên iPhone mở YouTube ngoài */
+  const KHOA_YT = 'yt';
   const khoaDai = d => 'd' + d;
   function hopLeKhoa(k) {
+    if (k === KHOA_YT) return true;
     if (!k || k.length < 2) return false;
     if (k[0] === 'k') return true;
     if (k[0] !== 'd') return false;
@@ -259,6 +261,7 @@
     const v = [];
     let i = 0;
     for (; i < THU_TU_DAI.length; i++) { v.push(khoaDai(THU_TU_DAI[i])); if (THU_TU_DAI[i] === VOV) { i++; break; } }
+    v.push(KHOA_YT);
     KENH_CHON.forEach(k => v.push('k' + k.id));
     KENH.filter(k => ytCo('k' + k.id) && v.indexOf('k' + k.id) < 0).sort((a, b) => ytLuc('k' + a.id) - ytLuc('k' + b.id)).forEach(k => v.push('k' + k.id));
     for (; i < THU_TU_DAI.length; i++) v.push(khoaDai(THU_TU_DAI[i]));
@@ -274,13 +277,14 @@
       for (let j = i - 1; j >= 0 && sau < 0; j--) sau = v.indexOf(khoaDai(THU_TU_DAI[j]));
       v.splice(sau + 1, 0, k);
     }
+    if (v.indexOf(KHOA_YT) < 0) v.splice(v.indexOf(khoaDai(VOV)) + 1, 0, KHOA_YT);
     S.daiChinh = v;
     return v;
   }
   const daiCo = kh => daiChinh().indexOf(kh) >= 0;
   function choChenDai() {
     const v = daiChinh();
-    for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === 'k') return i + 1;
+    for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === 'k' || v[i] === KHOA_YT) return i + 1;
     const i = v.indexOf(khoaDai(VOV));
     return i >= 0 ? i + 1 : v.length;
   }
@@ -2379,7 +2383,8 @@
   const dongShow = c => ({ s: c.id, ten: c.ten, mo: moTaShow(c), huy: huyShow(c), mau: mauDai(c.dai), sao: ytCo('s' + c.id) });
   function dongChinh(kh) {
     let x = null;
-    if (kh[0] === 'd') { const d = +kh.slice(1); if (d >= 0 && d < TEN_DAI.length) x = dongDai(d); }
+    if (kh === KHOA_YT) x = { yt: true, ten: '▶ Radio', mo: 'Gõ tên bài, ca sĩ, kênh — mở YouTube để nghe', huy: '▶', mau: '#C4302B' };
+    else if (kh[0] === 'd') { const d = +kh.slice(1); if (d >= 0 && d < TEN_DAI.length) x = dongDai(d); }
     else if (kh[0] === 'k') { const k = kenhTheoId(kh.slice(1)); if (k) { x = dongKenh(k, laTG(k)); delete x.sao; } }
     if (x) x.khoa = kh;
     return x;
@@ -2528,6 +2533,27 @@
     return ytDao(kh) ? '1' : '0';
   };
   A.coYt = () => false;
+  /* ▶ Radio trên iPhone: không phát được tiếng YouTube trong trang, nên mở YouTube (Brave/Safari) */
+  A.ytNgoai = true;
+  const ytTimDs = () => (S.ytTim = S.ytTim || []);
+  A.ytChinh = () => JS({ tim: ytTimDs().slice(), soHang: 0, tuPhat: false, luu: [], ganDay: [] });
+  A.ytXoaTim = q => { const v = ytTimDs(), i = v.indexOf(q); if (i >= 0) { v.splice(i, 1); luu(); } };
+  A.ytHieu = q => {
+    q = String(q || '').trim();
+    if (!q) return '{}';
+    let url;
+    if (/^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(q)) url = /^https?:/i.test(q) ? q : 'https://' + q;
+    else {
+      url = 'https://m.youtube.com/results?search_query=' + encodeURIComponent(q);
+      const v = ytTimDs(), i = v.indexOf(q); if (i >= 0) v.splice(i, 1);
+      v.unshift(q); if (v.length > 30) v.length = 30; luu();
+    }
+    let w = null;
+    try { w = window.open(url, '_blank'); } catch (x) { }
+    if (!w) location.href = url;
+    return '{}';
+  };
+  A.ytTuPhat = () => false;
   A.datThuTuDai = json => { try { return daiDatThuTu(JSON.parse(json)) ? '1' : '0'; } catch (x) { log('Lưu thứ tự các đài hỏng: ' + x.message); return '0'; } };
   A.phat = () => JS(phatJson());
   A.batTat = () => batTat();

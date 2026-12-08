@@ -103,9 +103,11 @@
   const ytLuc = kh => S.yt[kh] || 0;
   function ytDao(kh) { if (ytCo(kh)) { delete S.yt[kh]; luu(); return false; } S.yt[kh] = now(); luu(); return true; }
 
-  /* Thứ tự các đài ở màn đầu (DaiChinh) — không có ▶ Radio trên iPhone */
+  /* Thứ tự các đài ở màn đầu (DaiChinh) — ▶ Radio trên iPhone mở YouTube ngoài */
+  const KHOA_YT = 'yt';
   const khoaDai = d => 'd' + d;
   function hopLeKhoa(k) {
+    if (k === KHOA_YT) return true;
     if (!k || k.length < 2) return false;
     if (k[0] === 'k') return true;
     if (k[0] !== 'd') return false;
@@ -116,6 +118,7 @@
     const v = [];
     let i = 0;
     for (; i < THU_TU_DAI.length; i++) { v.push(khoaDai(THU_TU_DAI[i])); if (THU_TU_DAI[i] === VOV) { i++; break; } }
+    v.push(KHOA_YT);
     KENH_CHON.forEach(k => v.push('k' + k.id));
     KENH.filter(k => ytCo('k' + k.id) && v.indexOf('k' + k.id) < 0).sort((a, b) => ytLuc('k' + a.id) - ytLuc('k' + b.id)).forEach(k => v.push('k' + k.id));
     for (; i < THU_TU_DAI.length; i++) v.push(khoaDai(THU_TU_DAI[i]));
@@ -131,13 +134,14 @@
       for (let j = i - 1; j >= 0 && sau < 0; j--) sau = v.indexOf(khoaDai(THU_TU_DAI[j]));
       v.splice(sau + 1, 0, k);
     }
+    if (v.indexOf(KHOA_YT) < 0) v.splice(v.indexOf(khoaDai(VOV)) + 1, 0, KHOA_YT);
     S.daiChinh = v;
     return v;
   }
   const daiCo = kh => daiChinh().indexOf(kh) >= 0;
   function choChenDai() {
     const v = daiChinh();
-    for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === 'k') return i + 1;
+    for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === 'k' || v[i] === KHOA_YT) return i + 1;
     const i = v.indexOf(khoaDai(VOV));
     return i >= 0 ? i + 1 : v.length;
   }

@@ -1244,6 +1244,21 @@
     let h = dau('▶ Radio', nutLui, '');
     h += '<div class="trang"><div class="tim-boc"><div class="o-tim"><input id="oYt" type="search" enterkeyhint="search" placeholder="Tên bài, ca sĩ, kênh — hay dán link video" autocomplete="off" value="'
       + e(m.q || '') + '"><button data-hd="ytTim">Tìm</button></div><div id="goiYt" class="goi-yt" hidden></div></div>';
+    if (A.ytNgoai) {
+      const ds = o.tim || [];
+      h += '<p class="ghi">Gõ tên bài, ca sĩ hay kênh rồi bấm Tìm — Gadio mở YouTube để bạn nghe. Dán link video YouTube cũng được.</p>';
+      if (ds.length) {
+        h += muc('TÌM GẦN ĐÂY');
+        ds.slice(0, 12).forEach((q, i) => { h += dong({ hd: 'ytTimLai', data: { i }, huy: '▶', mau: '#C4302B', t1: q, t2: 'Mở lại trên YouTube' }); });
+      }
+      h += muc('NGHE TẮT MÀN HÌNH (BRAVE)');
+      h += '<p class="ghi">Mở Gadio bằng trình duyệt Brave thì YouTube cũng mở trong Brave:<br>'
+        + '• Brave › Cài đặt › Media (Phương tiện) › bật <b>Background Audio</b> — tắt màn hình vẫn nghe.<br>'
+        + '• Nếu YouTube vẫn dừng khi tắt màn hình: Cài đặt › Shields &amp; Privacy › Content Filtering, cập nhật bộ lọc.<br>'
+        + '• Đang xem bài trên YouTube, bấm biểu tượng <b>Playlist</b> ở thanh địa chỉ để thêm vào danh sách — nghe nối bài, tải về nghe không cần mạng, điều khiển ở màn hình khoá.<br>'
+        + 'Gadio ở màn hình chính (thêm từ Safari) sẽ mở YouTube bằng Safari.</p>';
+      h += '</div>';
+    } else {
     const p = J(A.phat());
     if (p.ytBai) {
       h += muc('ĐANG NGHE');
@@ -1265,6 +1280,7 @@
     }
     h += '<p class="ghi">Chỉ nghe tiếng: tắt màn hình vẫn nghe, hẹn giờ ngủ, câu ánh sáng, tiếng ồn song song dùng chung với radio. Video đang phát trực tiếp (live) chưa nghe được.</p>';
     h += '</div>';
+    }
     man.innerHTML = h;
     const oy = $('#oYt');
     oy.oninput = () => { m.q = oy.value; veGoiYt(); };
