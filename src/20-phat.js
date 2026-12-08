@@ -36,7 +36,7 @@
   /* ---------- Trình phát chính (PhatNhac) ---------- */
   const RANH = 0, DANG_NAP = 1, DANG_PHAT = 2, TAM_DUNG = 3, HET = 4, LOI = 5;
   const P = { cur: null, tt: RANH, loi: '', batDau: 0, daNghe: 0, urlIdx: 0, cho: false, ghiChu: '' };
-  // P.cur: { k: kênh } hoặc { c: show, t: tập }
+  // P.cur: { k: kênh } hoặc { c: show, t: tập } hoặc { y: bài ▶ Radio }
   const coTap = () => !!P.cur;
   const laTrucTiep = () => !!(P.cur && P.cur.k);
   const dangChay = () => P.tt === DANG_PHAT || P.tt === DANG_NAP;
@@ -44,9 +44,11 @@
   function viTriMs() {
     if (!P.cur) return 0;
     if (P.cur.k) return P.tt === DANG_PHAT ? P.daNghe + (now() - P.batDau) : P.daNghe;
+    if (P.cur.y) return ytViTri();
     return Math.round((au.currentTime || 0) * 1000);
   }
-  const tongMs = () => P.cur && P.cur.t && isFinite(au.duration) ? Math.round(au.duration * 1000) : 0;
+  const tongMs = () => P.cur && P.cur.y ? ytTong() : P.cur && P.cur.t && isFinite(au.duration) ? Math.round(au.duration * 1000) : 0;
+  const dangKeu = () => !!P.cur && (P.cur.y ? YTP.tt === 1 : !au.paused);
   function apAmLuong() {
     let v = (S.tron.radio == null ? 80 : S.tron.radio) / 100;
     if (AS.doc && A_().ha) v *= Math.max(0, A_().mucHa) / 100;
@@ -54,6 +56,7 @@
     au.volume = Math.max(0, Math.min(1, v));
     // iPhone bỏ qua volume của <audio>: chỉ tắt tiếng được khi cần hạ hẳn
     au.muted = isIOS && ((AS.doc && A_().ha && A_().mucHa < 35) || (henG.mo != null && henG.mo < 0.3));
+    if (P.cur && P.cur.y) ytAm(Math.max(0, Math.min(1, v)), au.muted);
   }
   function datNguon(url) { au.src = url; au.load(); }
   function choiAu() {
@@ -65,6 +68,8 @@
     dongBuoi();
     dungThuNeuCan();
     if (NOTE_NGHE.ma) thoiNgheNote();
+    if (P.cur && P.cur.y && !cur.y) ytDung(true);
+    if (cur.y && P.cur && !P.cur.y) { au.pause(); au.removeAttribute('src'); au.load(); }
     P.cur = cur; P.tt = DANG_NAP; P.loi = ''; P.batDau = now(); P.daNghe = 0; P.urlIdx = 0; P.cho = false;
   }
   function moKenh(k) {
@@ -108,12 +113,20 @@
   function tamDung() {
     if (!P.cur) return;
     if (P.cur.k) P.daNghe = viTriMs();
-    au.pause(); P.tt = TAM_DUNG;
+    if (P.cur.y) ytDung(); else au.pause();
+    P.tt = TAM_DUNG;
     dongBuoi(); dungNoiNeuCan();
     doi('phat');
   }
   function tiepTuc() {
     if (!P.cur) return;
+    if (P.cur.y) {
+      if (P.tt === HET) ytTua(0);
+      if (P.tt === LOI) { phatYt(P.cur.y, 0); return; }
+      P.tt = DANG_NAP; P.batDau = now(); ytChoi();
+      capPhien(); batNoiNeuCan(); doi('phat');
+      return;
+    }
     if (P.cur.k) { P.tt = DANG_NAP; datNguon(P.cur.k.urls[P.urlIdx] || P.cur.k.urls[0]); }
     else if (P.tt === HET) { try { au.currentTime = 0; } catch (x) { } }
     P.batDau = now();
@@ -126,12 +139,14 @@
       const c = S.cuoi;
       if (c && c.k && kenhTheoId(c.k)) moKenh(kenhTheoId(c.k));
       else if (c && c.s && c.t) { const sh = SHOW_MAP[c.s]; if (sh) moTap(sh, ganTap(sh, c.t)); }
+      else if (c && c.y && c.y.id) phatMucYt(c.y);
       return;
     }
     if (dangChay()) tamDung(); else tiepTuc();
   }
   function dungHan() {
     if (P.cur && P.cur.t) luuViTri();
+    if (P.cur && P.cur.y) ytDung(true);
     au.pause(); au.removeAttribute('src'); au.load();
     dongBuoi();
     P.cur = null; P.tt = RANH;
@@ -144,17 +159,18 @@
     S.vt[P.cur.t.u] = [ms, het ? 1 : 0];
     luu();
   }
-  au.addEventListener('playing', () => { if (P.cur && P.cur.k && P.tt !== DANG_PHAT) P.batDau = now(); P.tt = DANG_PHAT; P.cho = false; doi('phat'); });
-  au.addEventListener('waiting', () => { if (P.tt === DANG_PHAT) { P.cho = true; doi('phat'); } });
-  au.addEventListener('pause', () => { if (P.tt === DANG_PHAT && !au.ended && !AS.tamRadio && !henG.dangTat) { if (P.cur && P.cur.k) P.daNghe = viTriMs(); P.tt = TAM_DUNG; dongBuoi(); doi('phat'); } });
+  const auLa = () => !(P.cur && P.cur.y);
+  au.addEventListener('playing', () => { if (!auLa()) return; if (P.cur && P.cur.k && P.tt !== DANG_PHAT) P.batDau = now(); P.tt = DANG_PHAT; P.cho = false; doi('phat'); });
+  au.addEventListener('waiting', () => { if (!auLa()) return; if (P.tt === DANG_PHAT) { P.cho = true; doi('phat'); } });
+  au.addEventListener('pause', () => { if (!auLa()) return; if (P.tt === DANG_PHAT && !au.ended && !AS.tamRadio && !henG.dangTat) { if (P.cur && P.cur.k) P.daNghe = viTriMs(); P.tt = TAM_DUNG; dongBuoi(); doi('phat'); } });
   au.addEventListener('ended', () => {
-    if (!P.cur) return;
+    if (!P.cur || !auLa()) return;
     P.tt = HET;
     if (P.cur.t) { luuViTri(true); S.tk.soTap++; luu(); }
     dongBuoi(); dungNoiNeuCan(); doi('phat');
   });
   au.addEventListener('error', () => {
-    if (!P.cur || !au.getAttribute('src')) return;
+    if (!P.cur || !auLa() || !au.getAttribute('src')) return;
     const e = au.error;
     log('Lỗi phát (' + (e ? e.code : '?') + '): ' + au.currentSrc.slice(0, 120));
     if (P.cur.k && P.urlIdx + 1 < P.cur.k.urls.length) { P.urlIdx++; datNguon(P.cur.k.urls[P.urlIdx]); choiAu(); return; }
@@ -176,6 +192,8 @@
       ms.setActionHandler('seekbackward', () => tua(-30000));
       ms.setActionHandler('seekforward', () => tua(30000));
       ms.setActionHandler('stop', () => dungHan());
+      ms.setActionHandler('nexttrack', () => { if (P.cur && P.cur.y) ytChuyen(true); });
+      ms.setActionHandler('previoustrack', () => { if (P.cur && P.cur.y) ytChuyen(false); });
     } catch (x) { }
   }
   function capPhien(tieuDe, nguoi) {
@@ -183,15 +201,15 @@
     try {
       const c = P.cur;
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: tieuDe || (c ? (c.k ? (laTG(c.k) ? c.k.ten : c.k.moTa) : c.t.t) : 'Gadio'),
-        artist: nguoi || (c ? (c.k ? 'Trực tiếp · Gadio' : c.c.ten) : 'Gadio'),
+        title: tieuDe || (c ? (c.k ? (laTG(c.k) ? c.k.ten : c.k.moTa) : c.y ? c.y.t || '▶ Radio' : c.t.t) : 'Gadio'),
+        artist: nguoi || (c ? (c.k ? 'Trực tiếp · Gadio' : c.y ? c.y.k || '▶ Radio' : c.c.ten) : 'Gadio'),
         album: 'Gadio',
         artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }]
       });
     } catch (x) { }
   }
-  function tua(ms) { if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, au.currentTime + ms / 1000); } catch (x) { } doi('phat'); }
-  function tuaToi(ms) { if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, ms / 1000); } catch (x) { } }
+  function tua(ms) { if (P.cur && P.cur.y) { ytTua(ytViTri() + ms); doi('phat'); return; } if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, au.currentTime + ms / 1000); } catch (x) { } doi('phat'); }
+  function tuaToi(ms) { if (P.cur && P.cur.y) { ytTua(ms); return; } if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, ms / 1000); } catch (x) { } }
   function trangThaiNgan() {
     switch (P.tt) {
       case DANG_NAP: return 'Đang nạp…';
@@ -240,12 +258,12 @@
   /* ---------- Sổ nghe (SoNghe) — đếm giây nghe ---------- */
   let buoi = null;
   function demGiay() {
-    if (!P.cur || P.tt !== DANG_PHAT || P.cho || au.paused) return;
+    if (!P.cur || P.tt !== DANG_PHAT || P.cho || !dangKeu()) return;
     const d = new Date(), k = ngayKhoa(d), tk = S.tk;
     if (!tk.batDau) tk.batDau = now();
     tk.ngay[k] = (tk.ngay[k] || 0) + 1000;
     tk.gio[d.getHours()] = (tk.gio[d.getHours()] || 0) + 1000;
-    const ten = P.cur.k ? (laTG(P.cur.k) ? P.cur.k.ten : P.cur.k.moTa) : P.cur.c.ten;
+    const ten = P.cur.k ? (laTG(P.cur.k) ? P.cur.k.ten : P.cur.k.moTa) : P.cur.y ? '▶ Radio' : P.cur.c.ten;
     tk.ten[ten] = (tk.ten[ten] || 0) + 1000;
     if (P.cur.k) tk.tt += 1000; else tk.nl += 1000;
     if (!buoi) { buoi = { ms: 0, ten, bd: now() }; tk.soBuoi++; }

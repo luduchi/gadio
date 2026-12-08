@@ -34,7 +34,11 @@
   const dongShow = c => ({ s: c.id, ten: c.ten, mo: moTaShow(c), huy: huyShow(c), mau: mauDai(c.dai), sao: ytCo('s' + c.id) });
   function dongChinh(kh) {
     let x = null;
-    if (kh === KHOA_YT) x = { yt: true, ten: '▶ Radio', mo: 'Gõ tên bài, ca sĩ, kênh — mở YouTube để nghe', huy: '▶', mau: '#C4302B' };
+    if (kh === KHOA_YT) {
+      x = { yt: true, ten: '▶ Radio', huy: '▶', mau: '#C4302B' };
+      if (P.cur && P.cur.y) { x.mo = (dangChay() ? 'Đang phát: ' : 'Đang nghe: ') + (P.cur.y.t || '…'); x.dang = true; }
+      else x.mo = 'Tìm bài, kênh, danh sách phát · nghe ngay trong Gadio';
+    }
     else if (kh[0] === 'd') { const d = +kh.slice(1); if (d >= 0 && d < TEN_DAI.length) x = dongDai(d); }
     else if (kh[0] === 'k') { const k = kenhTheoId(kh.slice(1)); if (k) { x = dongKenh(k, laTG(k)); delete x.sao; } }
     if (x) x.khoa = kh;
@@ -64,9 +68,18 @@
   function phatJson() {
     const o = { co: coTap(), hen: henTrangThai(), coHen: henCo() };
     if (!P.cur) return o;
-    const k = P.cur.k, t = P.cur.t, c = P.cur.c, vt = viTriMs(), tong = tongMs();
+    const k = P.cur.k, t = P.cur.t, c = P.cur.c, y = P.cur.y, vt = viTriMs(), tong = tongMs();
     o.live = !!k;
-    if (k) {
+    if (y) {
+      const ke = baiKe();
+      Object.assign(o, { ytBai: true, huy: '▶', mau: '#C4302B', nho: '▶ RADIO' + (y.k ? ' · ' + y.k : ''), kenh: y.k || '▶ Radio',
+        nhan: '▶ Radio · nghe ngay trong Gadio', lon: y.t || 'Đang tìm bài…',
+        phu: ke ? (SOY.tu ? 'Tiếp theo: ' : 'Bài kế (tự phát đang tắt): ') + (ke.t || 'bài kế') : SOY.nt || '',
+        ytId: y.id, ytKenhId: y.ki || '', ytLuu: daLuuYt(VIDEO, y.id), ytKe: !!ke, ytTruoc: !!baiTruoc(), ytTuPhat: SOY.tu, ytHang: SOY.hang.length,
+        anh: y.a || anhVideo(y.id), tai: '', kim: tong > 0 ? Math.min(1, vt / tong) : 0, trai: '0:00', vt, tong,
+        thoiGian: gio(vt) + (tong > 0 ? ' / ' + gio(tong) : '') });
+      if (tong > 0) o.phai = gio(tong);
+    } else if (k) {
       o.huy = huyK(k); o.mau = laTG(k) ? mauTG(k.id) : mauDai(k.dai);
       o.nho = 'TRỰC TIẾP · ' + k.ten; o.kenh = laTG(k) ? k.ten : k.moTa;
       o.nhan = ''; o.lon = laTG(k) ? k.ten : k.moTa;
@@ -93,7 +106,8 @@
     if (A_().bat && soCauDung() > 0) o.keTiep = 'Ánh sáng: câu kế sau ' + gio(conLaiMs()) + ' nghe';
     o.tt = P.tt;
     o.ttChu = P.tt === DANG_NAP ? 'Đang nạp…' : P.tt === DANG_PHAT ? (P.cho ? 'Đang nạp… (mạng chậm)' : 'Đang phát') : P.tt === TAM_DUNG ? 'Tạm dừng'
-      : P.tt === HET ? (k ? 'Kênh ngưng phát' : 'Đã nghe hết tập') : P.tt === LOI ? P.loi : '';
+      : P.tt === HET ? (k ? 'Kênh ngưng phát' : y ? (SOY.tu ? 'Hết bài — hàng chờ đã hết.' : 'Hết bài. "Tự phát bài kế" đang tắt.') : 'Đã nghe hết tập') : P.tt === LOI ? P.loi : '';
+    if (y && YTP.canCham && P.tt === DANG_NAP) o.ttChu = 'Chạm vào khung video phía trên một lần để bắt đầu nghe';
     o.chay = dangChay();
     o.ghiChu = P.ghiChu;
     if (S.tron.bat) o.on = tenOn(S.tron.loai, S.tron.nhip);
@@ -120,7 +134,8 @@
     const o = {};
     if (P.cur) {
       const hen = henCo() ? ' · tắt lúc ' + gioChu(new Date(henG.het)) : '';
-      if (P.cur.k) { const k = P.cur.k; o.dangNghe = { ten: laTG(k) ? k.ten : k.moTa, mo: trangThaiNgan() + hen + (laTG(k) ? ' · ' + k.moTa : '') }; }
+      if (P.cur.y) o.dangNghe = { ten: P.cur.y.t || '▶ Radio', mo: trangThaiNgan() + hen + ' · ' + (P.cur.y.k || '▶ Radio') };
+      else if (P.cur.k) { const k = P.cur.k; o.dangNghe = { ten: laTG(k) ? k.ten : k.moTa, mo: trangThaiNgan() + hen + (laTG(k) ? ' · ' + k.moTa : '') }; }
       else o.dangNghe = { ten: P.cur.c.ten, mo: trangThaiNgan() + hen + ' · ' + P.cur.t.t };
     }
     o.chinh = daiChinh().map(dongChinh).filter(Boolean);
@@ -184,35 +199,52 @@
     return ytDao(kh) ? '1' : '0';
   };
   A.coYt = () => false;
-  /* ▶ Radio trên iPhone: không phát được tiếng YouTube trong trang, nên mở YouTube (Brave/Safari) */
-  A.ytNgoai = true;
-  const ytTimDs = () => (S.ytTim = S.ytTim || []);
-  A.ytChinh = () => JS({ tim: ytTimDs().slice(), soHang: 0, tuPhat: false, luu: [], ganDay: [] });
-  A.ytXoaTim = q => { const v = ytTimDs(), i = v.indexOf(q); if (i >= 0) { v.splice(i, 1); luu(); } };
+  /* ▶ Radio — CauYt / SoYt (phần lõi ở 25-yt.js) */
+  A.ytChinh = () => JS(chinhYtJson());
   A.ytHieu = q => {
     q = String(q || '').trim();
     if (!q) return '{}';
-    let url;
-    if (/^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(q)) url = /^https?:/i.test(q) ? q : 'https://' + q;
-    else {
-      url = 'https://m.youtube.com/results?search_query=' + encodeURIComponent(q);
-      const v = ytTimDs(), i = v.indexOf(q); if (i >= 0) v.splice(i, 1);
-      v.unshift(q); if (v.length > 30) v.length = 30; luu();
-    }
-    let w = null;
-    try { w = window.open(url, '_blank'); } catch (x) { }
-    if (!w) location.href = url;
-    return '{}';
+    const l = hieuLink(q);
+    return JS(l ? { di: l[0], ma: l[1] } : { di: 'tim', ma: q });
   };
-  A.ytTuPhat = () => false;
+  A.ytHoi = (loai, ma, them) => ytHoi(loai, ma, !!them && them !== 'false');
+  A.ytTrang = (loai, ma) => JS(trangYtJson(loai, ma));
+  A.ytHang = () => JS(hangYtJson());
+  A.ytPhatTrang = (loai, ma, i) => phatTrangYt(loai, ma, +i) ? '1' : '0';
+  A.ytPhatMot = id => { if (laMaYt(id)) phatMotYt(id); };
+  A.ytPhatTuDong = id => { if (laMaYt(id)) phatTuDongYt(id); };
+  A.ytPhatTiep = (id, t) => laMaYt(id) ? phatTiepYt(id, t) : '';
+  A.ytPhatHang = i => { i = +i; if (i < 0 || i >= SOY.hang.length) return '0'; phatMucYt(SOY.hang[i]); return '1'; };
+  A.ytLuu = (loai, ma, i) => {
+    i = +i;
+    let m = null;
+    if (loai === 'dang') { if (P.cur && P.cur.y) m = chepMuc(P.cur.y); }
+    else if (loai === 'gan' || loai === 'luu') { const g = loai === 'gan' ? SOY.gan : SOY.luu; if (i >= 0 && i < g.length) m = g[i]; }
+    else {
+      const k = TRANG[khoaTrang(loai, ma)];
+      if (k && i >= 0 && i < k.ds.length) m = k.ds[i];
+      else if (k && i < 0) {
+        const kenh = loai.indexOf('kenh') === 0;
+        const v = k.ds.find(x => x.l === VIDEO);
+        m = { l: kenh ? KENH_YT : DS_YT, id: k.kenhId || ma, t: k.tieuDe || (kenh ? 'Kênh' : 'Danh sách phát'), k: '', ki: '', g: 0, phu: '', a: v ? v.a || anhVideo(v.id) : '' };
+      }
+    }
+    if (!m) return '';
+    if (m.l === VIDEO && !m.a) m.a = anhVideo(m.id);
+    return daoLuuYt(m) ? '1' : '0';
+  };
+  A.ytTuPhat = () => { SOY.tu = !SOY.tu; luu(); return SOY.tu; };
+  A.ytChuyen = ke => ytChuyen(!!ke && ke !== 'false');
+  A.ytXoaGanDay = id => { const i = viTriTrong(SOY.gan, VIDEO, id); if (i >= 0) { SOY.gan.splice(i, 1); luu(); } };
+  A.ytXoaTim = q => { const i = SOY.tim.indexOf(q); if (i >= 0) { SOY.tim.splice(i, 1); luu(); } };
   A.datThuTuDai = json => { try { return daiDatThuTu(JSON.parse(json)) ? '1' : '0'; } catch (x) { log('Lưu thứ tự các đài hỏng: ' + x.message); return '0'; } };
   A.phat = () => JS(phatJson());
   A.batTat = () => batTat();
   A.tua = ms => tua(+ms);
   A.tuaToi = ms => tuaToi(+ms);
-  A.ngheLaiTuDau = () => { if (P.cur && P.cur.t) { try { au.currentTime = 0; } catch (x) { } if (!dangChay()) tiepTuc(); } };
+  A.ngheLaiTuDau = () => { if (P.cur && P.cur.y) { ytTua(0); if (!dangChay()) tiepTuc(); return; } if (P.cur && P.cur.t) { try { au.currentTime = 0; } catch (x) { } if (!dangChay()) tiepTuc(); } };
   A.dungHan = () => dungHan();
-  A.taiVeDangNghe = () => P.cur && P.cur.t ? taiThem(P.cur.c, P.cur.t) : 'Đang nghe trực tiếp — không tải được';
+  A.taiVeDangNghe = () => P.cur && P.cur.y ? 'Bản iPhone chưa tải bài ▶ Radio về máy được — cần mạng để nghe' : P.cur && P.cur.t ? taiThem(P.cur.c, P.cur.t) : 'Đang nghe trực tiếp — không tải được';
   A.datHenGio = p => { datHenMs(p * 60000); doi('phat'); };
   A.themHenGio = p => { const con = henG.het ? Math.max(0, henG.het - now()) : 0; datHenMs(con + p * 60000); doi('phat'); };
   A.henGioThu = () => { };

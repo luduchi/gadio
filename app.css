@@ -827,6 +827,21 @@ pre.vi-du { margin: 4px 18px 8px; padding: 10px 14px; background: #fff; border: 
 .cat-radio .cat-vach { width: 3px; }
 .cat-so b { color: var(--chu); }
 
+.the-vn { margin: 6px 8px 10px; padding: 2px 0 6px; background: var(--the); border: 1.5px solid #E89AB1; border-radius: 16px; }
+.the-vn > .dong { border-bottom: 0; }
+.the-vn .ds-giong { margin: 0 2px; }
+.the-vn .ghi b { color: var(--chu); }
+.vn-thanh { height: 10px; margin: 6px 18px 12px; border-radius: 5px; background: #F3D7DF; overflow: hidden; }
+.vn-thanh i { display: block; height: 100%; background: #DB6B95; border-radius: 5px; transition: width .4s; }
+.the-vn-cau { margin: 8px 10px; padding: 12px 14px 4px; background: #fff; border: 1px solid var(--vach); border-radius: 14px; }
+.the-vn-cau.dang { border-color: #DB6B95; background: #FFF3F7; }
+.the-vn-cau .chu { white-space: pre-wrap; word-break: break-word; font: 500 17px/1.45 Georgia, "Noto Serif", serif; color: var(--chu); }
+.the-vn-cau .t2 { margin-top: 6px; font-size: 14px; color: var(--mo); }
+.the-vn-cau .t2 .cam { color: var(--nhan); font-weight: 700; }
+.the-vn-cau .hang { margin: 8px 0; gap: 6px; }
+.the-vn-cau .nut.nho { padding: 6px 4px; font-size: 14px; }
+.ghi-vn { margin-top: 6px; font-size: 14px; color: var(--mo); }
+
 .khong-gap .dau > * + * { margin-left: 4px; }
 .khong-gap .dau > svg:first-child { margin-right: 4px; } .khong-gap .dau > svg:first-child + * { margin-left: 0; }
 .khong-gap .muc > * + * { margin-left: 6px; }
@@ -888,5 +903,7 @@ pre.vi-du { margin: 4px 18px 8px; padding: 10px 14px; background: #fff; border: 
 .khong-gap .thiep-vach > svg:first-child { margin-right: 10px; } .khong-gap .thiep-vach > svg:first-child + * { margin-left: 0; }
 .khong-gap .nhan-note > * + * { margin-left: 4px; }
 .khong-gap .nhan-note > svg:first-child { margin-right: 4px; } .khong-gap .nhan-note > svg:first-child + * { margin-left: 0; }
+.khong-gap .the-vn-cau .hang > * + * { margin-left: 6px; }
+.khong-gap .the-vn-cau .hang > svg:first-child { margin-right: 6px; } .khong-gap .the-vn-cau .hang > svg:first-child + * { margin-left: 0; }
 .khong-gap .the-cr .dau-note .nhan-cr { margin-left: auto; } .khong-gap .nhan-cr { margin-left: auto; }
 .khong-gap .cr-so .cr-con { margin-left: auto; }

@@ -385,7 +385,7 @@
     return '';
   }
   function nhipAS(d) {
-    if (!(P.cur && P.tt === DANG_PHAT && !P.cho && !au.paused)) return;
+    if (!(P.cur && P.tt === DANG_PHAT && !P.cho && dangKeu())) return;
     if (!AS.doc && demAS(d)) { const c = bocCau(); if (c) docAS(c, false, false); }
   }
 

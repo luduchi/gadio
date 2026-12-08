@@ -44,6 +44,8 @@
     sang: sv('<circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
     loa: sv('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
     tiep: sv('<path d="M4 6.5h11M4 11.5h11M4 16.5h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.5 14v6.5l5.5-3.25z" fill="currentColor"/>'),
+
+    saoLuu: sv('<path d="M4 13.5v5.2A1.3 1.3 0 0 0 5.3 20h13.4a1.3 1.3 0 0 0 1.3-1.3v-5.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 15.5V4M7.3 8.6 12 4l4.7 4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
     mic: sv('<rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
 
     lichSu: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.4h3.4M12 8v4.3l2.8 1.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -62,6 +64,11 @@
   const CO_VIDEO = !!(A.coVideo && A.coVideo()), CO_NOTE = !!(A.coNote && A.coNote());
 
   const CO_CANRAO = !!(A.coCanRao && A.coCanRao()), LA_GADIO = CO_VIDEO || CO_NOTE || CO_CANRAO, HONG = '#DB6B95';
+  const CO_VN = !!(A.coVieNeu && A.coVieNeu());
+  let henVN = 0;
+
+  const CO_SL = !!(A.coSaoLuu && A.coSaoLuu());
+  let henSL = 0;
 
   let stack = [{ ten: 'chinh' }];
   const hienTai = () => stack[stack.length - 1];
@@ -118,6 +125,7 @@
       document.documentElement.style.setProperty('--tren', t + 'px');
       document.documentElement.style.setProperty('--duoi', b + 'px');
       if (chaoMo()) vuaChao();
+      henGiuTro(40);
     },
     doi: loai => doi(loai),
     bao: s => bao(s),
@@ -378,6 +386,8 @@
     dongHop();
     clearInterval(henPhat);
     clearInterval(henThu);
+    clearInterval(henVN);
+    clearInterval(henSL);
 
     const imLang = laThu(m.ten) || m.ten === 'video';
     if (imLang && !dangThuMo) { dangThuMo = true; if (m.ten === 'video') A.moVideoNgan(); else A.moThu(); }
@@ -409,6 +419,7 @@
     else if (m.ten === 'giong') veGiong();
     else if (m.ten === 'ghiloi') veGhiLoi();
     else if (m.ten === 'thongke') veThongKe();
+    else if (m.ten === 'saoluu' && CO_SL) veSaoLuu();
     thu(m.ten === 'on');
 
     if (m.ten !== 'ghiloi' && dangGhiLoi) { dangGhiLoi = false; A.roiGhiLoi(); }
@@ -455,6 +466,8 @@
       if (m.ten === 'anhsang') capAnhSang(J(A.anhSang()));
       else if (m.ten === 'phat') vePhat(false);
       if (m.ten === 'anhsang' && $('.the-cau')) document.querySelectorAll('.the-cau').forEach(x => x.classList.toggle('dang', x.dataset.id === J(A.anhSang()).docId));
+    } else if (loai === 'saoluu') {
+      if (m.ten === 'saoluu') veSaoLuu();
     } else if (loai === 'note') {
       if (m.ten === 'note') capNote();
       else if (m.ten === 'notes') { const y = window.scrollY; veNotes(); window.scrollTo(0, y); }
@@ -478,6 +491,8 @@
           demCau();
         }
       }
+    } else if (loai === 'vieneu') {
+      if (m.ten === 'themcau') capVN();
     } else if (loai === 'thu') {
       if (m.ten === 'thu' && !$('.man-che:not(.an)')) veThu();
       else if (m.ten === 'thudoc') capThu();
@@ -744,7 +759,7 @@
     }
     h += khoiTron(J(A.tron()), true);
     h += '<div class="hang">';
-    if (!p.live && (p.uniq || p.ytBai)) h += '<button id="nutTai"></button>';
+    if (!p.live && p.uniq) h += '<button id="nutTai"></button>';
     if (p.veKenh) h += '<button class="nut nho" data-hd="veKenh" data-k="' + e(p.veKenh) + '">' + IC.phat + 'Nghe trực tiếp kênh này</button>';
     h += '<button class="nut nho" data-hd="moAnhSang">' + IC.sang + 'Ánh sáng</button>';
     h += '<button class="nut nho" data-hd="dungHan">' + IC.dung + 'Dừng hẳn</button>';
@@ -753,7 +768,7 @@
     h += '<p class="ghi giu-cho" id="keTiep" style="text-align:center"></p>';
     h += htmlDsGhi(p);
     h += '<p class="ghi" id="ghiChu" style="text-align:center"></p>';
-    h += '<p class="ghi" style="text-align:center">Phím bên hông: âm lượng chung của máy · khung Trộn âm: chỉnh riêng radio, tiếng ồn · tắt màn hình vẫn nghe tiếp · '
+    h += '<p class="ghi" style="text-align:center">Phím bên hông: âm lượng chung của máy · khung Trộn âm: chỉnh riêng radio, tiếng ồn · ' + (p.ytBai ? 'tắt màn hình vẫn nghe khi mở bằng Brave có bật Background Audio · ' : 'tắt màn hình vẫn nghe tiếp · ')
       + (p.ytBai ? (p.ytTuPhat ? 'hết bài thì qua bài kế trong hàng chờ' : 'hết bài là thôi') : 'hết tập là thôi') + '</p>';
     return h + '</div>';
   }
@@ -1244,21 +1259,6 @@
     let h = dau('▶ Radio', nutLui, '');
     h += '<div class="trang"><div class="tim-boc"><div class="o-tim"><input id="oYt" type="search" enterkeyhint="search" placeholder="Tên bài, ca sĩ, kênh — hay dán link video" autocomplete="off" value="'
       + e(m.q || '') + '"><button data-hd="ytTim">Tìm</button></div><div id="goiYt" class="goi-yt" hidden></div></div>';
-    if (A.ytNgoai) {
-      const ds = o.tim || [];
-      h += '<p class="ghi">Gõ tên bài, ca sĩ hay kênh rồi bấm Tìm — Gadio mở YouTube để bạn nghe. Dán link video YouTube cũng được.</p>';
-      if (ds.length) {
-        h += muc('TÌM GẦN ĐÂY');
-        ds.slice(0, 12).forEach((q, i) => { h += dong({ hd: 'ytTimLai', data: { i }, huy: '▶', mau: '#C4302B', t1: q, t2: 'Mở lại trên YouTube' }); });
-      }
-      h += muc('NGHE TẮT MÀN HÌNH (BRAVE)');
-      h += '<p class="ghi">Mở Gadio bằng trình duyệt Brave thì YouTube cũng mở trong Brave:<br>'
-        + '• Brave › Cài đặt › Media (Phương tiện) › bật <b>Background Audio</b> — tắt màn hình vẫn nghe.<br>'
-        + '• Nếu YouTube vẫn dừng khi tắt màn hình: Cài đặt › Shields &amp; Privacy › Content Filtering, cập nhật bộ lọc.<br>'
-        + '• Đang xem bài trên YouTube, bấm biểu tượng <b>Playlist</b> ở thanh địa chỉ để thêm vào danh sách — nghe nối bài, tải về nghe không cần mạng, điều khiển ở màn hình khoá.<br>'
-        + 'Gadio ở màn hình chính (thêm từ Safari) sẽ mở YouTube bằng Safari.</p>';
-      h += '</div>';
-    } else {
     const p = J(A.phat());
     if (p.ytBai) {
       h += muc('ĐANG NGHE');
@@ -1278,9 +1278,8 @@
       h += muc('NGHE GẦN ĐÂY');
       gd.forEach((x, i) => { h += dongYt(x, 'ytMucGan', { i }, 'ytMenuGan'); });
     }
-    h += '<p class="ghi">Chỉ nghe tiếng: tắt màn hình vẫn nghe, hẹn giờ ngủ, câu ánh sáng, tiếng ồn song song dùng chung với radio. Video đang phát trực tiếp (live) chưa nghe được.</p>';
+    h += '<p class="ghi">Trên iPhone bài phát bằng trình phát YouTube ngay trong Gadio (lần đầu có thể phải chạm vào khung video một lần). Hẹn giờ ngủ, câu ánh sáng, tiếng ồn song song dùng chung với radio. Tắt màn hình mà vẫn muốn nghe: mở Gadio bằng trình duyệt Brave và bật Brave › Cài đặt › Media › Background Audio. Vài bài chủ kênh không cho phát ngoài YouTube — Gadio tự qua bài kế.</p>';
     h += '</div>';
-    }
     man.innerHTML = h;
     const oy = $('#oYt');
     oy.oninput = () => { m.q = oy.value; veGoiYt(); };
@@ -1525,6 +1524,61 @@
     if (cuon && xuong) setTimeout(() => { if (hienTai().ten === 'video' && (window.scrollY || window.pageYOffset || 0) < 5) window.scrollTo(0, xuong); }, 0);
   }
   window.addEventListener('resize', () => { if (hienTai().ten === 'video') coVid(false); });
+
+  function laOGo(o) {
+    if (!o) return false;
+    if (o.tagName === 'TEXTAREA') return true;
+    if (o.tagName === 'INPUT') return /^(text|search|url|email|number|tel|password)$/.test(o.type || 'text');
+    return !!o.isContentEditable;
+  }
+
+  function troO(o) {
+    const r = o.getBoundingClientRect();
+    if (o.tagName === 'INPUT') return { day: r.bottom, dong: r.height };
+    if (o.isContentEditable) {
+      const s = window.getSelection();
+      if (!s || !s.rangeCount) return { day: r.bottom, dong: 24 };
+      const g = s.getRangeAt(0).cloneRange();
+      g.collapse(false);
+      let k = g.getClientRects()[0];
+      if (!k) { const n = g.endContainer.nodeType === 1 ? g.endContainer : g.endContainer.parentElement; k = n ? n.getBoundingClientRect() : r; }
+      return { day: Math.min(k.bottom, r.bottom), dong: Math.max(18, k.height || 24) };
+    }
+    const cs = getComputedStyle(o), m = document.createElement('div');
+    ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth',
+      'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform',
+      'wordSpacing', 'textIndent', 'tabSize'].forEach(k => { m.style[k] = cs[k]; });
+    m.style.position = 'absolute'; m.style.visibility = 'hidden'; m.style.left = '-9999px'; m.style.top = '0';
+    m.style.whiteSpace = 'pre-wrap'; m.style.overflowWrap = 'break-word'; m.style.wordBreak = cs.wordBreak; m.style.height = 'auto';
+    const vt = o.selectionEnd == null ? o.value.length : o.selectionEnd;
+    m.textContent = o.value.slice(0, vt);
+    const sp = document.createElement('span');
+    sp.textContent = o.value.slice(vt, vt + 1) || '.';
+    m.appendChild(sp);
+    document.body.appendChild(m);
+    const y = sp.offsetTop + sp.offsetHeight, dong = sp.offsetHeight || 24;
+    document.body.removeChild(m);
+    return { day: Math.min(r.top + (parseFloat(cs.borderTopWidth) || 0) + y - o.scrollTop, r.bottom), dong };
+  }
+  var henTro = 0;
+  function giuTro() {
+    henTro = 0;
+    const o = document.activeElement;
+    if (!laOGo(o)) return;
+    const duoi = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--duoi')) || 0;
+    let day = window.innerHeight - duoi - 12;
+    if (mini && !mini.classList.contains('an') && mini.offsetHeight) day = Math.min(day, mini.getBoundingClientRect().top - 8);
+    if (o.getBoundingClientRect().bottom <= day) return;
+    const t = troO(o);
+    if (t.day > day) window.scrollBy(0, Math.ceil(t.day - day + t.dong * 0.5));
+  }
+  function henGiuTro(ms) {
+    if (henTro) clearTimeout(henTro);
+    henTro = setTimeout(giuTro, ms || 0);
+  }
+  document.addEventListener('input', ev => { if (laOGo(ev.target)) henGiuTro(0); });
+  document.addEventListener('focusin', ev => { if (laOGo(ev.target)) henGiuTro(350); });
+  window.addEventListener('resize', () => henGiuTro(60));
 
   function ganVideo(am) {
     const v = $('#vid'), nut = $('.vid-phat');
@@ -3137,7 +3191,7 @@
     const soGoi = A.soCauGoi ? A.soCauGoi() : 0;
     h += '<div class="hang"><button class="nut nho" data-hd="napGoi">' + IC.sang + 'Nạp gói câu (.zip)…</button></div>'
       + '<p class="ghi">Có gói câu mới (tệp .zip) thì bấm nút trên rồi chọn tệp, hoặc mở tệp gói bằng Gadio — câu vào liền, khỏi cài lại app. '
-      + 'Câu trùng mã thì bản trong gói mới thay bản cũ, tệp tiếng cũ bị xoá.' + (soGoi ? ' Đang có ' + soGoi + ' câu từ gói đã nạp.' : '') + '</p>';
+      + 'Câu trùng mã thì bản trong gói mới thay bản cũ, tệp tiếng cũ bị xoá. Gói có ghi chủ đề thì câu tự vào đúng chủ đề đó (chưa có thì app tạo), khỏi chuyển tay từng câu.' + (soGoi ? ' Đang có ' + soGoi + ' câu từ gói đã nạp.' : '') + '</p>';
     h += '<p class="ghi">Câu Ánh sáng Tâm có sẵn là những đoạn chọn từ sách A New Earth của Eckhart Tolle. '
       + 'Câu bạn tự thêm và câu từ gói nằm riêng trong máy, cập nhật app không mất.</p>';
     man.innerHTML = h + '</div>';
@@ -3695,15 +3749,18 @@
     h += '<textarea id="oCau" class="o-ghi o-cau" rows="8" placeholder="Dán câu vào đây…">' + e(m.chu || '') + '</textarea>';
     h += '<p class="ghi cam" id="demCau"></p>';
     h += muc('GIỌNG ĐỌC — NGHE THỬ TRƯỚC KHI LƯU');
+    if (CO_VN) h += '<div id="khungVN"></div>';
     h += '<div id="khungGiong"></div>';
     h += '<div id="viecCau"></div>';
     h += tickTrao('cau', 'Bên đó câu nằm trong chủ đề “Từ ' + (traoTT().minh || '') + '”.', 'Hiện các câu này trong ');
     h += '<div class="hang"><button class="nut dam to-rong" data-hd="luuCau" id="nutLuuCau">Đọc + lưu</button></div>';
-    h += '<p class="ghi">App đọc từng câu bằng giọng đã chọn rồi lưu thành tệp tiếng trong máy — về sau phát câu không cần máy đọc, không cần mạng. Câu đã có (trùng chữ) thì tự bỏ.</p>';
+    h += '<p class="ghi" id="ghiLuuCau">App đọc từng câu bằng giọng đã chọn rồi lưu thành tệp tiếng trong máy — về sau phát câu không cần máy đọc, không cần mạng. Câu đã có (trùng chữ) thì tự bỏ.</p>';
+    if (CO_VN) h += '<div id="dsVN"></div>';
     man.innerHTML = h + '</div>';
     const o = $('#oCau');
     let hen = 0;
     o.addEventListener('input', () => { m.chu = o.value; clearTimeout(hen); hen = setTimeout(demCau, 250); });
+    if (CO_VN) { m.vnS = ''; capVN(); henVN = setInterval(capVN, 1000); }
     demCau();
     veKhungGiong();
   }
@@ -3718,7 +3775,7 @@
     if (s.daiQua) t += ' · ' + s.daiQua + ' câu quá dài (bỏ)';
     x.textContent = t;
     m.cauDau = (s.cau || [])[0] || '';
-    if (nut) nut.textContent = n ? 'Đọc + lưu ' + n + ' câu vào ' + tenCD(m.loai, m.cds) : 'Đọc + lưu';
+    if (nut) nut.textContent = vnDangDung() ? (n ? 'VieNeu đọc ' + n + ' câu' : 'VieNeu đọc câu') : n ? 'Đọc + lưu ' + n + ' câu vào ' + tenCD(m.loai, m.cds) : 'Đọc + lưu';
   }
 
   function htmlGiong(g, tatCa) {
@@ -3793,6 +3850,138 @@
     if (x.dataset.k !== h) { x.dataset.k = h; x.innerHTML = h; }
     const nut = $('#nutLuuCau');
     if (nut) nut.disabled = !!v.dang;
+  }
+
+  const so1 = x => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
+  function vnDangDung() {
+    const v = hienTai().vn;
+    return !!(CO_VN && v && v.hop && v.bat && v.san && v.dungVN);
+  }
+  function capVN() {
+    const m = hienTai();
+    if (!CO_VN || m.ten !== 'themcau' || !$('#khungVN')) return;
+    const s = A.vieNeu();
+    if (s === m.vnS) return;
+    m.vnS = s;
+    const v = J(s);
+    const truoc = vnDangDung();
+    m.vn = v;
+    datHtml($('#khungVN'), htmlVN(v));
+    veDsVN(v);
+    const g = $('#khungGiong'), dung = vnDangDung();
+    if (g) g.hidden = dung;
+    const gl = $('#ghiLuuCau');
+    if (gl) gl.hidden = dung;
+    if (truoc !== dung) demCau();
+  }
+
+  function datHtml(x, h) {
+    if (x && x.dataset.k !== h) { x.dataset.k = h; x.innerHTML = h; }
+  }
+  function htmlVN(v) {
+    if (!v || !v.co) return '';
+
+    if (!v.hop) return '';
+    let h = '<div class="the-vn">';
+    h += '<div class="dong" role="button" tabindex="0" data-hd="vnBat"><div class="giua"><div class="t1">VieNeu — 14 giọng người đọc thật</div><div class="t2">'
+      + (v.chep >= 0 ? 'Đang chuẩn bị…' : v.bat ? 'Đang bật · có sẵn trong app, không cần mạng' : 'Đang tắt · có sẵn trong app, bật lên là dùng')
+      + '</div></div><span class="cong-tac' + (v.bat ? ' bat' : '') + '" role="switch" aria-checked="' + (v.bat ? 'true' : 'false') + '"><i></i></span></div>';
+    if (v.chep >= 0) {
+      h += '<p class="ghi">Đang chép bộ giọng ra bộ nhớ máy… ' + v.chep + '%</p><div class="vn-thanh"><i style="width:' + v.chep + '%"></i></div>';
+    } else if (!v.bat) {
+      if (v.loiChep) h += '<p class="ghi cam">' + e(v.loiChep) + '</p>';
+      h += '<p class="ghi">Đang tắt thì app đọc bằng máy đọc của điện thoại như trước giờ. Bật lên: chép bộ giọng vào máy (chừng 310 MB); tắt là xoá, câu đã lưu vẫn còn.</p>';
+    } else if (v.san) {
+      h += '<div class="chips"><button class="nut' + (v.dungVN ? ' chon' : '') + '" data-hd="vnDung" data-vn="1">Đọc bằng VieNeu</button>'
+        + '<button class="nut' + (!v.dungVN ? ' chon' : '') + '" data-hd="vnDung" data-vn="0">Máy đọc của điện thoại</button></div>';
+      if (v.dungVN) {
+        h += htmlThuMay(v);
+        h += '<p class="ghi">Chọn giọng — chạm ▶ để nghe thử:</p><div class="ds-giong">';
+        (v.giongs || []).forEach(g => {
+          const chon = g.ma === v.giong, dang = v.nghe === 'mau:' + g.ma;
+          h += '<div class="dong giong' + (chon ? ' chon' : '') + '" role="button" tabindex="0" data-hd="vnGiong" data-ma="' + e(g.ma) + '">'
+            + '<span class="tick">' + (chon ? '✓' : '') + '</span><div class="giua"><div class="t1">' + e(g.ten) + '</div><div class="t2">' + e(g.mo) + '</div></div>'
+            + (dang ? '<button class="sao-nut" data-hd="vnThoi" aria-label="Thôi">' + IC.dung + '</button>'
+              : '<button class="sao-nut" data-hd="vnNghe" data-k="mau:' + e(g.ma) + '" aria-label="Nghe thử">' + IC.phat + '</button>') + '</div>';
+        });
+        h += '</div><p class="ghi">Bấm nút dưới: VieNeu đọc NGẦM từng câu — tắt màn hình vẫn chạy, máy vẫn dùng bình thường (máy bận thì VieNeu nhường, đọc chậm lại). '
+          + 'Câu nào đọc xong hiện ngay bên dưới: nghe lại, hay thì Lưu, vấp chữ thì Đọc lại.</p>';
+      }
+    }
+    return h + '</div>';
+  }
+  function vnBoHet() {
+    A.vnDungDoc();
+    ((hienTai().vn || {}).ds || []).forEach(x => A.vnBo(x.id));
+  }
+  function htmlThuMay(v) {
+    const t = v.thu || null;
+    let h = '<div class="hang"><button class="nut" data-hd="vnThuMay"' + (t && t.dang ? ' disabled' : '') + '>Thử máy</button>';
+    if (t && !t.dang && !t.loi && t.ms) h += v.nghe === 'thu' ? '<button class="nut" data-hd="vnThoi">' + IC.dung + 'Thôi</button>'
+      : '<button class="nut" data-hd="vnNghe" data-k="thu">' + IC.phat + 'Nghe câu thử</button>';
+    h += '</div>';
+    if (t && t.dang) h += '<p class="ghi cam">' + (t.nap ? 'Đang mở máy đọc…' : 'Đang đọc câu mẫu…' + (t.pt ? ' ' + t.pt + '%' : '')) + '</p>';
+    else if (t && t.loi) h += '<p class="ghi cam">Thử máy hỏng: ' + e(t.loi) + '</p>';
+    else if (t && t.ms) {
+      const giay = t.ms / 1000, doc = t.msDoc / 1000, r = doc / Math.max(0.1, giay);
+      let kl;
+      if (r <= 1.2) kl = '<b>Máy mạnh</b> — đọc nhanh cỡ người nói. Hợp VieNeu.';
+      else if (r <= 3) kl = '<b>Máy hợp</b> — đọc chậm hơn người nói chừng ' + so1(r) + ' lần: dán câu rồi để chạy ngầm là được.';
+      else if (r <= 8) kl = '<b>Máy hơi yếu</b> — câu dài 10 giây mất chừng ' + Math.round(r * 10) + ' giây. Vẫn dùng được nếu chịu chờ.';
+      else kl = '<b>Máy yếu cho VieNeu</b> — câu dài 10 giây mất chừng ' + Math.round(r * 10) + ' giây. Nên dùng máy đọc của điện thoại.';
+      h += '<p class="ghi">Câu mẫu dài ' + so1(giay) + ' giây · máy đọc mất ' + so1(doc) + ' giây'
+        + (t.msNap ? ' (mở máy đọc lần đầu thêm ' + so1(t.msNap / 1000) + ' giây)' : '') + '.<br>' + kl + '</p>';
+    } else h += '<p class="ghi">Thử máy: VieNeu đọc một câu mẫu, báo mất mấy giây — biết máy mình hợp tới đâu.</p>';
+    return h;
+  }
+  function ttVN(x) {
+    if (x.tt === 'cho') return (x.docLai ? 'Chờ đọc lại' : 'Chờ đọc') + ' · giọng ' + e(x.giongMoi || '') + (x.coTieng ? ' · bản cũ vẫn nghe được' : '');
+    if (x.tt === 'dang') return (x.docLai ? 'Đang đọc lại' : 'Đang đọc') + (x.pt != null ? '… ' + x.pt + '%' : '…') + (x.coTieng ? ' · bản cũ vẫn nghe được' : '');
+    if (x.tt === 'hong') return '<span class="cam">Hỏng: ' + e(x.loi || '') + '</span>';
+    return e(x.tenGiong || '') + ' · ' + so1((x.ms || 0) / 1000) + ' giây · vào ' + e(x.tenLoai || '');
+  }
+  function htmlCauVN(v, x) {
+    let h = '<div class="the-vn-cau' + (v.nghe === x.id ? ' dang' : '') + '" data-id="' + e(x.id) + '"><div class="chu">' + e(x.chu) + '</div><div class="t2">' + ttVN(x) + '</div><div class="hang">';
+    if (x.coTieng) h += v.nghe === x.id ? '<button class="nut nho" data-hd="vnThoi">' + IC.dung + 'Thôi</button>'
+      : '<button class="nut nho" data-hd="vnNghe" data-k="' + e(x.id) + '">' + IC.phat + 'Nghe</button>';
+    if (x.tt === 'xong' || x.tt === 'hong') h += '<button class="nut nho" data-hd="vnDocLai" data-id="' + e(x.id) + '">↻ Đọc lại</button>';
+    if (x.tt === 'xong') h += '<button class="nut nho dam" data-hd="vnLuu" data-id="' + e(x.id) + '">✓ Lưu</button>';
+    return h + '<button class="nut nho" data-hd="vnBo" data-id="' + e(x.id) + '">✕ Bỏ</button></div></div>';
+  }
+  function veDsVN(v) {
+    const d = $('#dsVN');
+    if (!d) return;
+    const ds = (v && v.ds) || [], l = (v && v.luu) || {};
+    if (!ds.length && !l.bao && !l.dang) { datHtml(d, ''); d.dataset.ids = ''; return; }
+    let dau = muc('CÂU VIENEU ĐỌC · ' + ds.length);
+    if (v.soCho) dau += '<div class="the-anh"><div class="mo-nhan">' + IC.loa + (v.napMay ? 'Đang mở máy đọc…' : 'Đang đọc ngầm · còn ' + v.soCho + ' câu') + '</div>'
+      + '<div class="ghi-vn">Tắt màn hình vẫn chạy. Máy bận việc khác thì VieNeu nhường, đọc chậm lại.</div>'
+      + '<div class="hang"><button class="nut nho" data-hd="vnDungDoc">Dừng đọc</button></div></div>';
+    if (l.dang) dau += '<p class="ghi cam">Đang lưu ' + l.xong + '/' + l.tong + '…</p>';
+    else if (l.bao) dau += '<p class="ghi cam">' + e(l.bao) + '</p>';
+    const cuoi = v.soXong > 1 && !l.dang ? '<div class="hang"><button class="nut dam to-rong" data-hd="vnLuu" data-id="">Lưu hết ' + v.soXong + ' câu đã đọc</button></div>' : '';
+    const ids = ds.map(x => x.id).join(',');
+    if (d.dataset.ids !== ids || !$('#vnDau')) {
+      d.dataset.ids = ids;
+      d.dataset.k = '';
+      d.innerHTML = '<div id="vnDau"></div><div id="vnDs">' + ds.map(x => htmlCauVN(v, x)).join('') + '</div><div id="vnCuoi"></div>';
+    } else {
+
+      const the = d.querySelectorAll('.the-vn-cau');
+      ds.forEach((x, i) => {
+        const h = htmlCauVN(v, x);
+        if (the[i] && the[i].dataset.k !== h) {
+          const t = document.createElement('div');
+          t.innerHTML = h;
+          const moi = t.firstChild;
+          moi.dataset.k = h;
+          the[i].replaceWith(moi);
+        }
+      });
+    }
+    datHtml($('#vnDau'), dau);
+    datHtml($('#vnCuoi'), cuoi);
+    d.querySelectorAll('.the-vn-cau').forEach((t, i) => { if (!t.dataset.k && ds[i]) t.dataset.k = htmlCauVN(v, ds[i]); });
   }
 
   function veGiong() {
@@ -4067,6 +4256,109 @@
     document.addEventListener('pointermove', ev => { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 12) thoi(); });
   })();
 
+  const VIEC_SL = { sao: 'Đang sao lưu', gui: 'Đang làm bản sao lưu để gửi', khoi: 'Đang khôi phục', luu: 'Đang chép ghi âm ra bộ nhớ máy', tu: 'Đang tự sao lưu' };
+  const coChuSL = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB'
+    : (b / 1073741824).toFixed(2).replace('.', ',') + ' GB';
+  function veSaoLuu() {
+    const m = hienTai(), t = J(A.saoLuuTin());
+    if (m.ghiDai === undefined) { m.ghiDai = true; m.taiVe = false; }
+    let h = dau('Sao lưu · chuyển máy', nutLui, '') + '<div class="trang">';
+    if (m.kq && m.kq.chu) {
+      h += m.kq.ok ? '<div class="the-nguon co"><div class="t1">Đã khôi phục xong</div><div class="t2">' + (m.kq.ngay ? 'Bản sao lưu ngày ' + e(m.kq.ngay) + ': ' : '')
+          + e(m.kq.chu) + '</div></div>'
+        : '<div class="the-rieng"><div class="t1">Khôi phục chưa xong</div><div class="t2">' + e(m.kq.chu) + '</div></div>';
+    }
+    if (m.loi) h += '<div class="the-rieng"><div class="t1">Chưa xong</div><div class="t2">' + e(m.loi) + '</div></div>';
+    else if (m.xong) h += '<div class="the-nguon co"><div class="t2 cach">' + e(m.xong).replace(/\n/g, '<br>') + '</div></div>';
+    h += '<div id="slTien"></div>';
+    h += '<p class="ghi">Gói câu ánh sáng, chủ đề, note, Cạn ráo, link ▶ Radio, đài đã thêm, lịch sử nghe… vào MỘT tệp. Máy hỏng hay đổi máy: '
+      + 'cài Gadio rồi bấm Khôi phục — dữ liệu được gộp vào, không mất, không trùng.</p>';
+    h += muc('SAO LƯU');
+    h += '<div class="the-nguon"><div class="t1">Lần gần nhất</div><div class="t2">' + e(t.cuoi || 'Chưa sao lưu lần nào') + '</div></div>';
+    if (t.ghiDai > 0) h += oTick('slGhiDai', m.ghiDai, 'Kèm bản ghi đài (' + t.ghiDaiChu + ')', 'Bỏ tick thì tệp nhẹ, gửi Zalo dễ hơn');
+    if (t.taiVe > 0) h += oTick('slTaiVe', m.taiVe, 'Kèm bài đã tải nghe offline (' + t.taiVeChu + ')', 'Không kèm cũng được — máy mới tải lại');
+    const co = (t.conLai || 0) + (m.ghiDai ? t.ghiDai || 0 : 0) + (m.taiVe ? t.taiVe || 0 : 0);
+    h += '<p class="ghi">Tệp khoảng ' + coChuSL(co) + '</p>';
+    h += '<div class="hang"><button class="nut dam" data-hd="slNgay">' + IC.saoLuu + 'Sao lưu vào máy</button></div>';
+    h += '<div class="hang"><button class="nut" data-hd="slGui">' + IC.gui + 'Gửi đi…</button><button class="nut" data-hd="slChon">Lưu vào chỗ khác…</button></div>';
+    h += '<p class="ghi">“Sao lưu vào máy” cất tệp ở <b>' + e(t.noiSao || '') + '</b> — gỡ app vẫn còn. Đổi máy: “Gửi đi” qua Zalo, Gmail, Drive… '
+      + 'rồi trên máy mới mở tệp đó bằng Gadio (hoặc vào đây bấm Khôi phục).</p>';
+    h += muc('TỰ SAO LƯU');
+    h += oTick('slTu', !!t.tu, 'Tự sao lưu ' + (t.ky === 1 ? 'mỗi ngày' : 'mỗi tuần'),
+      'Lúc bạn rời app, tới hạn thì app tự làm một bản (không kèm bản ghi đài), giữ 3 bản mới nhất ở ' + (t.noiSao || ''));
+    if (t.tu) {
+      h += '<div class="hang"><button class="nut nho' + (t.ky === 1 ? ' dam' : '') + '" data-hd="slKy" data-k="1">Mỗi ngày</button>'
+        + '<button class="nut nho' + (t.ky !== 1 ? ' dam' : '') + '" data-hd="slKy" data-k="7">Mỗi tuần</button></div>';
+      if (t.cuoiTu) h += '<p class="ghi">Lần tự sao lưu gần nhất: ' + e(t.cuoiTu) + '</p>';
+      if (t.loiTu) h += '<p class="ghi cam">Lần tự sao lưu trước chưa được: ' + e(t.loiTu) + '</p>';
+    }
+    h += muc('KHÔI PHỤC · CHUYỂN MÁY');
+    const dsSL = J(A.saoLuuDs());
+    if (Array.isArray(dsSL) && dsSL.length) {
+      h += '<p class="ghi">Bản sao lưu trong máy — chạm để khôi phục:</p>';
+      dsSL.forEach(b => { h += dong({ hd: 'slKhoiTu', data: { ma: b.ma }, t1: b.ten, t2: [b.ngay, b.co].filter(Boolean).join(' · ') }); });
+    } else if (t.canQuyen) {
+      h += '<div class="hang"><button class="nut nho" data-hd="slTimQuyen">Tìm bản sao lưu trong máy</button></div>';
+    }
+    h += '<div class="hang"><button class="nut' + (Array.isArray(dsSL) && dsSL.length ? '' : ' dam') + '" data-hd="slKhoi">' + IC.lamMoi + 'Khôi phục từ tệp sao lưu…</button></div>';
+    h += '<p class="ghi">Gộp vào dữ liệu đang có: cái chưa có thì thêm, có rồi thì giữ — không xoá gì, không trùng. Khôi phục xong app tự mở lại.</p>';
+    h += muc('GHI ÂM LƯU RIÊNG');
+    h += oTick('slRieng', !!t.luuRieng, 'Chép ghi âm ra bộ nhớ máy',
+      'Bản ghi đài, câu ánh sáng ghi giọng mình, ghi âm trong note có thêm một bản ở ' + (t.noiGhi || '') + ' — mở bằng app Tệp, gỡ app vẫn còn.');
+    if (t.luuRieng) {
+      h += '<p class="ghi">Đã chép ' + (t.riengDa || 0) + ' tệp (' + e(t.riengCo || '0 KB') + ')'
+        + (t.riengCho ? ' · còn ' + t.riengCho + ' tệp chờ (app tự chép lúc bạn rời app)' : '') + '</p>';
+      if (t.riengCho) h += '<div class="hang"><button class="nut nho" data-hd="slChepRieng">Chép ngay</button></div>';
+      h += '<p class="ghi">Muốn app nhẹ bớt: chép ra rồi xoá bớt bản ghi cũ trong app — bản ở ngoài vẫn còn.</p>';
+    }
+    h += '</div>';
+    man.innerHTML = h;
+    capSL();
+    clearInterval(henSL);
+    henSL = setInterval(capSL, 400);
+  }
+  function banSL() {
+    const s = J(A.saoLuuTT());
+    if (s.viec && !s.xong) { bao((VIEC_SL[s.viec] || 'Đang làm') + ' — chờ chút'); return true; }
+    const m = hienTai();
+    m.kq = null; m.loi = ''; m.xong = '';
+    return false;
+  }
+  function capSL() {
+    const x = $('#slTien');
+    if (!x || hienTai().ten !== 'saoluu') return;
+    const s = J(A.saoLuuTT()), m = hienTai();
+    if (!s.viec) { if (x.innerHTML) x.innerHTML = ''; return; }
+    if (!s.xong) {
+      const pt = s.pt || 0;
+      x.innerHTML = '<div class="the-nguon"><div class="t1">' + e(VIEC_SL[s.viec] || 'Đang làm') + '… ' + pt + '%</div><div class="vach-tien"><i style="width:' + pt + '%"></i></div>'
+        + (s.viec === 'khoi' ? '<div class="t2">Đừng tắt app — xong app tự mở lại.</div>' : '') + '</div>';
+      return;
+    }
+    if (s.viec === 'khoi' && !s.loi) {
+      x.innerHTML = '<div class="the-nguon co"><div class="t1">Đang mở lại app để gộp dữ liệu…</div></div>';
+      return;
+    }
+    A.saoLuuDaXem();
+    if (s.viec === 'gui' && !s.loi) A.saoLuuMoGui();
+    if (s.viec !== 'tu') { m.loi = s.loi || ''; m.xong = s.loi ? '' : s.viec === 'gui' ? '' : s.kq || ''; }
+    const y = window.scrollY;
+    veSaoLuu();
+    window.scrollTo(0, s.viec === 'tu' ? y : 0);
+  }
+  RB.khoiHoi = o => {
+    if (o.moiHon) { hop('Bản sao lưu từ Gadio đời mới hơn', 'Cập nhật Gadio trên máy này lên bản mới nhất rồi khôi phục lại.', []); return; }
+    hop('Khôi phục bản sao lưu này?', (o.ngay ? 'Bản ngày ' + o.ngay + ': ' : '') + (o.tomTat || '') + (o.co ? ' · tệp ' + o.co : '') + '. '
+      + 'Dữ liệu đang có trên máy giữ nguyên, chỉ thêm cái chưa có. Xong app tự mở lại.', [
+      { chu: 'Khôi phục', dam: true, lam: () => {
+        if (banSL()) return;
+        const r = A.khoiPhucLam();
+        if (r) bao(r);
+        else { window.scrollTo(0, 0); capSL(); }
+      } }
+    ]);
+  };
+
   function veNhatKy() {
     man.innerHTML = dau('Nhật ký', nutLui, '') + '<div class="trang"><div class="hang"><button class="nut dam" data-hd="guiNhatKy">Gửi nhật ký (chụp gửi khi lỗi)</button></div>'
       + '<pre class="nhat">' + e(A.nhatKy()) + '</pre></div>';
@@ -4093,6 +4385,7 @@
           { chu: A.canAm() ? 'Cân âm lượng các đài: BẬT' : 'Cân âm lượng các đài: TẮT', lam: () => bao(A.daoCanAm()) },
 
           ...(A.gopMono && A.gopMono() >= 0 ? [{ chu: 'Gộp một kênh (nghe trên xe): ' + (A.gopMono() ? 'BẬT' : 'TẮT'), lam: () => bao(A.daoGopMono()) }] : []),
+          ...(CO_SL ? [{ chu: 'Sao lưu · chuyển máy', ic: IC.saoLuu, lam: () => di('saoluu') }] : []),
           { chu: 'Nhật ký (gửi khi lỗi)', lam: () => di('nhatky') }
         ]);
         break;
@@ -4344,6 +4637,36 @@
 
       case 'gapCD': { const l = +x.l; MO_CD[l] = !MO_CD[l]; if (MO_CD[l]) cdVua = l; veAnhSang(); break; }
       case 'tatCau': bao(A.datTatCau(x.id, +x.tat)); veAnhSang(); break;
+
+      case 'slGhiDai': case 'slTaiVe': {
+        const m = hienTai();
+        if (hd === 'slGhiDai') m.ghiDai = !m.ghiDai; else m.taiVe = !m.taiVe;
+        const y = window.scrollY; veSaoLuu(); window.scrollTo(0, y);
+        break;
+      }
+      case 'slNgay': if (!banSL()) { A.saoLuuNgay(!!hienTai().ghiDai, !!hienTai().taiVe); window.scrollTo(0, 0); setTimeout(capSL, 150); } break;
+      case 'slGui': if (!banSL()) { A.saoLuuGui(!!hienTai().ghiDai, !!hienTai().taiVe); window.scrollTo(0, 0); setTimeout(capSL, 150); } break;
+      case 'slChon': if (!banSL()) A.saoLuuChon(!!hienTai().ghiDai, !!hienTai().taiVe); break;
+      case 'slKhoi': if (!banSL()) A.khoiPhucChon(); break;
+      case 'slKhoiTu': if (!banSL()) A.khoiPhucTu(x.ma); break;
+      case 'slTimQuyen': A.saoLuuXinQuyen(); break;
+      case 'slTu': {
+        const t = J(A.saoLuuTin());
+        A.tuSaoLuu(!t.tu, t.ky || 7);
+        bao(!t.tu ? 'Đã bật tự sao lưu ' + ((t.ky || 7) === 1 ? 'mỗi ngày' : 'mỗi tuần') : 'Đã tắt tự sao lưu');
+        const y = window.scrollY; veSaoLuu(); window.scrollTo(0, y);
+        break;
+      }
+      case 'slKy': { A.tuSaoLuu(true, +x.k); const y = window.scrollY; veSaoLuu(); window.scrollTo(0, y); break; }
+      case 'slRieng': {
+        const t = J(A.saoLuuTin());
+        if (!t.luuRieng && banSL()) break;
+        A.luuRieng(!t.luuRieng);
+        if (t.luuRieng) bao('Đã tắt — ghi âm mới không chép ra nữa (bản đã chép vẫn còn)');
+        const y = window.scrollY; veSaoLuu(); window.scrollTo(0, y);
+        break;
+      }
+      case 'slChepRieng': if (!banSL()) { A.chepRiengNgay(); window.scrollTo(0, 0); setTimeout(capSL, 150); } break;
       case 'traoNho': {
         const v = !b.classList.contains('co');
         A.datNhoTrao(x.l, v);
@@ -4455,6 +4778,13 @@
         const m = hienTai();
         const o = $('#oCau');
         if (o) { m.chu = o.value; o.blur(); }
+        if (vnDangDung()) {
+          const r = A.vnThem(m.loai, m.chu || '');
+          bao(r);
+          if (/^Đã xếp/.test(r)) { m.chu = ''; if (o) o.value = ''; demCau(); }
+          m.vnS = ''; capVN();
+          break;
+        }
         m.luuLuc = Date.now();
         m.daXong = null;
         bao(A.luuCau(m.loai, m.chu || ''));
@@ -4462,6 +4792,23 @@
         break;
       }
       case 'huyLuu': A.huyLuuCau(); break;
+      case 'vnBat': {
+        const v = hienTai().vn || {};
+        if (v.bat && (v.soCho || v.soXong)) {
+          hop('Tắt VieNeu?', 'Còn ' + ((v.soCho || 0) + (v.soXong || 0)) + ' câu VieNeu chưa lưu — tắt là bỏ luôn những câu này. Câu đã lưu vẫn còn nguyên.',
+            [{ chu: 'Tắt VieNeu', dam: true, lam: () => { vnBoHet(); bao(A.vnBat(false)); hienTai().vnS = ''; capVN(); } }]);
+        } else { bao(A.vnBat(!v.bat)); hienTai().vnS = ''; capVN(); }
+        break;
+      }
+      case 'vnDung': A.vnDung(x.vn === '1'); hienTai().vnS = ''; capVN(); demCau(); break;
+      case 'vnGiong': A.vnGiong(x.ma); { const r = A.vnNghe('mau:' + x.ma); if (r) bao(r); } hienTai().vnS = ''; capVN(); break;
+      case 'vnNghe': { const r = A.vnNghe(x.k); if (r) bao(r); hienTai().vnS = ''; capVN(); break; }
+      case 'vnThoi': A.vnThoi(); hienTai().vnS = ''; capVN(); break;
+      case 'vnThuMay': bao(A.vnThuMay()); hienTai().vnS = ''; capVN(); break;
+      case 'vnDocLai': bao(A.vnDocLai(x.id)); hienTai().vnS = ''; capVN(); break;
+      case 'vnLuu': bao(A.vnLuu(x.id || '')); hienTai().vnS = ''; capVN(); break;
+      case 'vnBo': A.vnBo(x.id); hienTai().vnS = ''; capVN(); break;
+      case 'vnDungDoc': A.vnDungDoc(); bao('Đã dừng — câu đọc xong rồi vẫn còn để lưu'); hienTai().vnS = ''; capVN(); break;
       case 'moGiong': di('giong'); break;
       case 'chonMay': bao(A.chonMay(x.goi)); hienTai().g = null; veKhungGiong(); if (hienTai().ten === 'giong') veGiong(); break;
       case 'chonGiong': A.chonGiong(x.ten); { const r = A.ngheThuGiong(x.ten, hienTai().cauDau || ''); if (r && !/^Đang đọc/.test(r)) bao(r); } veKhungGiong(); break;
@@ -4515,7 +4862,9 @@
 
   A.dongThu();
   const manDau = A.manDau();
-  if (manDau === 'phat' || manDau === 'datai') stack = [{ ten: 'chinh' }, { ten: manDau }];
+  const kqKhoi = CO_SL ? J(A.baoKhoiPhuc()) : {};
+  if (kqKhoi.chu || (manDau === 'saoluu' && CO_SL)) stack = [{ ten: 'chinh' }, { ten: 'saoluu', kq: kqKhoi }];
+  else if (manDau === 'phat' || manDau === 'datai' || (manDau === 'themcau' && CO_VN)) stack = [{ ten: 'chinh' }, { ten: manDau }];
   else if (manDau !== 'chinh') {
     const gcMo = J(A.ghiChuNgauNhien());
     if (gcMo.id) stack = [{ ten: 'mo', gc: gcMo }];
