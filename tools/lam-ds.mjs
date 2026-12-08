@@ -9,9 +9,10 @@ const doc = f => fs.readFileSync(path.join(goc, f), 'utf8');
 function docShow(f, nguon) {
   return doc(f).split('\n').filter(l => l && !l.startsWith('#')).map(l => {
     const c = l.split('\t');
-    const o = { s: +c[1], nhom: c[2], ten: c[3], nguon };
-    if (nguon === 'voh') o.id = c[4];
-    else o.id = c[5] || c[4];
+    const trang = c[5] || '';
+    const ng = nguon === 'vov' && trang.startsWith('vovplus:') ? 'vovplus' : nguon;
+    const o = { d: +c[0], s: +c[1], nhom: c[2], ten: c[3], guid: c[4] || '', trang, nguon: ng };
+    o.id = nguon === 'voh' ? c[4] : (trang || c[4]);
     return o;
   });
 }

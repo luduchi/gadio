@@ -1,26 +1,44 @@
 'use strict';
-/* Gadio cho iPhone — lớp App viết lại bằng JavaScript thay cho phần code Android.
-   Giao diện (app.js) gọi window.App.xxx() đồng bộ và nhận chuỗi JSON / chuỗi thông báo.
-   Việc mạng chạy bất đồng bộ, xong thì gọi RB.doi('...') để giao diện vẽ lại. */
+/* Gadio cho iPhone — lớp App viết lại bằng JavaScript thay cho phần Java của bản Android.
+   Giao diện (app.js) gọi window.App.xxx() đồng bộ và nhận chuỗi JSON / chuỗi thông báo,
+   giống hệt cầu nối @JavascriptInterface trong MainActivity.java.
+   Tệp này được ghép từ src/*.js bằng tools/ghep.sh — sửa trong src/, đừng sửa bridge.js. */
 (function () {
-  const PHIEN_BAN = 'iPhone 1.0';
+  const PHIEN_BAN = '2.0 (iPhone)';
   const DS = window.GADIO_DS || { show: [], cau: [] };
   const JS = o => JSON.stringify(o);
   const now = () => Date.now();
   const doi = loai => { try { window.RB && RB.doi && RB.doi(loai); } catch (x) { log('doi ' + x); } };
-  const bao = s => { try { window.RB && RB.bao && RB.bao(s); } catch (x) { } };
+  const bao = s => { try { window.RB && RB.bao && s && RB.bao(s); } catch (x) { } };
   const NHAT = [];
-  function log(s) { NHAT.push(new Date().toLocaleTimeString('vi-VN') + ' ' + s); if (NHAT.length > 300) NHAT.shift(); }
-  window.addEventListener('error', ev => log('Lỗi: ' + ev.message));
-  const hai = n => (n < 10 ? '0' : '') + n;
+  function log(s) {
+    const d = new Date();
+    NHAT.push(hai(d.getDate()) + '/' + hai(d.getMonth() + 1) + ' ' + hai(d.getHours()) + ':' + hai(d.getMinutes()) + ':' + hai(d.getSeconds()) + '  ' + s);
+    if (NHAT.length > 400) NHAT.shift();
+  }
+  window.addEventListener('error', ev => log('Lỗi: ' + ev.message + ' @' + (ev.lineno || '')));
+  window.addEventListener('unhandledrejection', ev => log('Lỗi hứa: ' + (ev.reason && ev.reason.message || ev.reason)));
+  function hai(n) { return (n < 10 ? '0' : '') + n; }
   const ngayKhoa = d => d.getFullYear() + '-' + hai(d.getMonth() + 1) + '-' + hai(d.getDate());
   const THU_TEN = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-  const ngayChu = d => THU_TEN[d.getDay()] + ', ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
   const gioChu = d => hai(d.getHours()) + ':' + hai(d.getMinutes());
+  // PhatNhac.gio
   function gio(ms) {
-    let s = Math.max(0, Math.floor(ms / 1000));
+    const s = Math.max(0, Math.floor(ms / 1000));
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, g = s % 60;
-    return (h ? h + ':' + hai(m) : m) + ':' + hai(g);
+    const mm = (m < 10 && h > 0 ? '0' : '') + m, gg = (g < 10 ? '0' : '') + g;
+    return h > 0 ? h + ':' + mm + ':' + gg : mm + ':' + gg;
+  }
+  // Kho.ngayGio: dd/MM HH:mm
+  function ngayGio(ms) {
+    if (!ms || ms <= 0) return '';
+    const d = new Date(ms);
+    return hai(d.getDate()) + '/' + hai(d.getMonth() + 1) + ' ' + hai(d.getHours()) + ':' + hai(d.getMinutes());
+  }
+  // ngày đầy đủ dd/MM/yyyy HH:mm (GhiChu.ngay)
+  function ngayDu(ms) {
+    const d = new Date(ms);
+    return hai(d.getDate()) + '/' + hai(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + hai(d.getHours()) + ':' + hai(d.getMinutes());
   }
   function tgian(ms) {
     const p = Math.floor(ms / 60000);
@@ -29,30 +47,61 @@
     const g = Math.floor(p / 60), le = p % 60;
     return le ? g + ' giờ ' + le + ' phút' : g + ' giờ';
   }
-  const boDau = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+  function soChu(n) { return String(Math.abs(n | 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  // MainActivity.co — dung lượng
+  function co(b) {
+    if (b >= 1073741824) return (b / 1073741824).toFixed(1).replace('.', ',') + ' GB';
+    if (b >= 1048576 && b < 10485760) return (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    if (b >= 1048576) return Math.floor(b / 1048576) + ' MB';
+    return Math.max(0, Math.floor(b / 1024)) + ' KB';
+  }
+  // DsShow.boDau
+  const boDau = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  // AnhSang.chuan: chữ thường, chỉ giữ chữ và số
+  const chuan = s => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const ngau = (a, b) => a + Math.random() * (b - a);
+  const ngauNguyen = n => Math.floor(Math.random() * n);
 
   /* ---------- Lưu trữ ---------- */
-  const KHO = 'gadio1';
+  const KHO = 'gadio2';
   let S = {};
-  try { S = JSON.parse(localStorage.getItem(KHO) || '{}') || {}; } catch (x) { S = {}; }
+  try { S = JSON.parse(localStorage.getItem(KHO) || 'null') || null; } catch (x) { S = null; }
+  let CU = null; // dữ liệu bản iPhone 1.0, chuyển sang một lần
+  if (!S) {
+    S = {};
+    try { CU = JSON.parse(localStorage.getItem('gadio1') || 'null'); } catch (x) { CU = null; }
+  }
   const md = (k, v) => { if (S[k] === undefined) S[k] = v; return S[k]; };
-  md('yt', []); md('theGioi', []); md('ghiChu', []); md('boSung', []); md('vt', {}); md('daNghe', {});
-  md('tron', { bat: false, loai: 2, radio: 80, on: 40, anhSang: null, nhip: 10 });
-  md('as', { bat: false, tam: true, tri: false, xao: true, chuong: true, ha: true, mucHa: 50, giay: 300, tieng: 'chuong', tat: {}, xoaGoc: [], cauTu: [], chuDe: [], viTri: 0, uuTien: 0 });
+  md('yt', {});            // YeuThich: khoá → lúc gắn sao
+  md('daiChinh', null);    // DaiChinh: thứ tự các đài ở màn đầu
+  md('daiThem', []);       // DaiChinh.TU_THEM
+  md('theGioi', []);       // TheGioi.daThem: [{k, ten, mo, url[], huy, mau}]
+  md('ghiChu', []); md('daChuyen', []); md('boSung', []);
+  md('vt', {});            // Kho.viTri: uniq → [ms, hết?]
+  md('tron', { bat: false, loai: 2, radio: 80, on: 40, anhSang: 80, nhip: 10 });
+  md('as', null);          // cài đặt ánh sáng
+  md('asSo', null);        // sổ ánh sáng
   md('thu', { ms: 0, loai: 13, giong: 90, nen: 35, xong: false });
-  md('tk', { ngay: {}, gio: Array(24).fill(0), ten: {}, tt: 0, nl: 0, soBuoi: 0, soTap: 0, daiNhat: null, batDau: '' });
+  md('tk', { ngay: {}, gio: Array(24).fill(0), ten: {}, tt: 0, nl: 0, soBuoi: 0, soTap: 0, daiNhat: null, batDau: 0 });
   md('giong', { ten: '', toc: 90, cao: 100 });
   md('tai', []);
   md('canAm', false);
   md('cuoi', null);
+  md('video', { luot: 0, am: 40 });
+  md('note', { mo: 'gan', ganNhat: 0, ds: [] });
+  md('canRao', { ds: [], ngay: [], daXoa: { chu: 0, ms: 0, xong: 0, kyLuc: 0 }, mucTieuCuoi: 500 });
+  md('dvCu', []);
   let henLuu = 0;
-  function luu() { clearTimeout(henLuu); henLuu = setTimeout(luuNgay, 400); }
-  function luuNgay() { try { localStorage.setItem(KHO, JSON.stringify(S)); } catch (x) { log('Không lưu được: ' + x); } }
+  function luu() { clearTimeout(henLuu); henLuu = setTimeout(luuNgay, 300); }
+  function luuNgay() {
+    clearTimeout(henLuu);
+    try { localStorage.setItem(KHO, JSON.stringify(S)); } catch (x) { log('Không lưu được: ' + x); bao('Bộ nhớ trình duyệt đầy — chưa lưu được'); }
+  }
   window.addEventListener('pagehide', luuNgay);
   document.addEventListener('visibilitychange', () => { if (document.hidden) luuNgay(); });
 
-  /* IndexedDB cho tệp tiếng (bản ghi lời nhắc, tập đã tải) */
+  /* IndexedDB cho tệp tiếng / ảnh (bản ghi, chuông riêng, ảnh note, tập đã tải) */
   let dbP = null;
   function db() {
     if (!dbP) dbP = new Promise((ok, loi) => {
@@ -66,53 +115,271 @@
   async function tepGhi(k, blob) { const d = await db(); return new Promise((ok, loi) => { const t = d.transaction('tep', 'readwrite'); t.objectStore('tep').put(blob, k); t.oncomplete = ok; t.onerror = () => loi(t.error); }); }
   async function tepDoc(k) { const d = await db(); return new Promise((ok, loi) => { const r = d.transaction('tep').objectStore('tep').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => loi(r.error); }); }
   async function tepXoa(k) { const d = await db(); return new Promise(ok => { const t = d.transaction('tep', 'readwrite'); t.objectStore('tep').delete(k); t.oncomplete = ok; t.onerror = ok; }); }
+  const URL_TEP = {};
+  async function urlTep(k) {
+    if (URL_TEP[k]) return URL_TEP[k];
+    const b = await tepDoc(k);
+    if (!b) return '';
+    return (URL_TEP[k] = URL.createObjectURL(b));
+  }
+  function quenUrl(k) { if (URL_TEP[k]) { URL.revokeObjectURL(URL_TEP[k]); delete URL_TEP[k]; } }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 
-  /* ---------- Danh sách kênh ---------- */
-  const DAI = [
-    { d: 0, ten: 'VOH · Đài TP.HCM', huy: 'VOH', mau: '#C2185B', mo: '5 kênh trực tiếp · nghe lại các show' },
-    { d: 1, ten: 'VOV · Đài Tiếng nói Việt Nam', huy: 'VOV', mau: '#B23A2E', mo: 'VOV1–5, VOV24/7, Giao thông · podcast, sách nói' },
-    { d: 2, ten: 'Cổ điển & thư giãn', huy: 'NHẠC', mau: '#4F6FA8', mo: 'Giao hưởng, opera, baroque · podcast âm nhạc' }
-  ];
-  const VOHJ = 'https://1011337676.vnns.net/-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.';
-  const KENH = [
-    { k: 'voh999', d: 0, ten: 'VOH FM 99.9 MHz', ngan: 'FM 99.9', mo: 'Thông tin, giải trí, ca nhạc', f: 99.9, u: [VOHJ + 'eyJ1cmkiOiIvaHR2Yy9WT0gtRk05OS45LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.zVLoKcCW3tFLySpEQHcYh11PHIxk2ZE1pj5P-GFIm1I-/htvc/VOH-FM99.9.adm.tms/playlist.m3u8'] },
-    { k: 'voh956', d: 0, ten: 'VOH FM 95.6 MHz', ngan: 'FM 95.6', mo: 'Giao thông, đời sống', f: 95.6, u: [VOHJ + 'eyJ1cmkiOiIvaHR2Yy9WT0gtRk05NS42LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.isr2nlUkXOPGSxT-KT8FcZQFCcXn58RZrCyqoB3zDGg-/htvc/VOH-FM95.6.adm.tms/playlist.m3u8'] },
-    { k: 'voh877', d: 0, ten: 'VOH FM 87.7 MHz', ngan: 'FM 87.7', mo: 'Sức khoẻ, người cao tuổi', f: 87.7, u: [VOHJ + 'eyJ1cmkiOiIvaHR2Yy9WT0gtRk04Ny43LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.uqGbd46T32wvTu5qrL2cOng9Vsf7ZHbSTE10PHpP2bE-/htvc/VOH-FM87.7.adm.tms/playlist.m3u8'] },
-    { k: 'voh925', d: 0, ten: 'VOH-M FM 92.5 MHz', ngan: 'FM 92.5', mo: 'Âm nhạc', f: 92.5, u: [VOHJ + 'eyJ1cmkiOiIvaHR2Yy9WT0gtRk05Mi41LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.u5XcdU9KljAz3HgehDbCBbNEvSzWNAQTEKkU-DwH2K8-/htvc/VOH-FM92.5.adm.tms/playlist.m3u8'] },
-    { k: 'voh610', d: 0, ten: 'VOH AM 610 KHz', ngan: 'AM 610', mo: 'Cải lương, văn nghệ, tin tức', am: 610, u: [VOHJ + 'eyJ1cmkiOiIvaHR2Yy9WT0gtQU02MTAuYWRtLnRtcy8iLCJleHAiOjE5MjQ5MjUyMjh9.dAa1es3LlAVnvQ-oLGNBqfEI0yz7fPrjEML_rJAklMQ-/htvc/VOH-AM610.adm.tms/playlist.m3u8'] },
-    { k: 'vov1', d: 1, ten: 'VOV1 · Thời sự', ngan: 'VOV1', mo: 'Thời sự, chính trị, tổng hợp', u: ['https://stream.vovlive.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8', 'https://audio-lss.vov.vn/live/vov1.m3u8'] },
-    { k: 'vov2', d: 1, ten: 'VOV2 · Văn hoá – Xã hội', ngan: 'VOV2', mo: 'Văn hoá, đời sống, khoa giáo', u: ['https://stream.vovlive.vn/vovlive/vov2.sdp_aac/playlist.m3u8', 'https://audio-lss.vov.vn/live/vov2.m3u8'] },
-    { k: 'vov3', d: 1, ten: 'VOV3 · Âm nhạc', ngan: 'VOV3', mo: 'Âm nhạc, thông tin, giải trí', u: ['https://stream.vovlive.vn/vovlive/vov3.sdp_aac/playlist.m3u8', 'https://audio-lss.vov.vn/live/vov3.m3u8'] },
-    { k: 'vov5', d: 1, ten: 'VOV5 · Đối ngoại', ngan: 'VOV5', mo: 'Người Việt muôn phương', u: ['https://audio-lss.vov.vn/live/vov5.m3u8'] },
-    { k: 'vov247', d: 1, ten: 'VOV24/7', ngan: 'VOV24/7', mo: 'Tiếng Anh, thông tin quốc tế', u: ['https://stream.vovlive.vn/vovlive/vov247vov5English.sdp_aac/playlist.m3u8', 'https://audio-lss.vov.vn/live/vov24_7.m3u8'] },
-    { k: 'vovgthcm', d: 1, ten: 'VOV Giao thông TP.HCM', ngan: 'VOV GT HCM', mo: 'FM 91 MHz · giao thông, âm nhạc', f: 91, u: ['https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8', 'https://stream.vovlive.vn/vovlive/vovGTHCM.sdp_aac/playlist.m3u8'] },
-    { k: 'vovgthn', d: 1, ten: 'VOV Giao thông Hà Nội', ngan: 'VOV GT HN', mo: 'FM 91 MHz · giao thông, âm nhạc', f: 91, u: ['https://play.vovgiaothong.vn/live/gthn/playlist.m3u8', 'https://audio-lss.vov.vn/live/giao_thong_ha_noi.m3u8'] },
-    { k: 'vovmekong', d: 1, ten: 'VOV Mekong FM', ngan: 'VOV Mekong', mo: 'FM 90 MHz · miền Tây', f: 90, u: ['https://play.vovgiaothong.vn/live/mekong/playlist.m3u8'] },
-    { k: 'wqxr', d: 2, ten: 'WQXR 105.9 New York', ngan: 'WQXR', mo: 'Nhạc cổ điển, New York', f: 105.9, u: ['https://stream.wqxr.org/wqxr'] },
-    { k: 'operavore', d: 2, ten: 'WQXR Operavore', ngan: 'Operavore', mo: 'Opera suốt ngày đêm', u: ['https://stream.wqxr.org/operavore'] },
-    { k: 'swissclassic', d: 2, ten: 'Radio Swiss Classic', ngan: 'Swiss Classic', mo: 'Cổ điển êm, ít lời', u: ['https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128'] },
-    { k: 'walm', d: 2, ten: 'WALM Classic', ngan: 'WALM', mo: 'Cổ điển và nhạc xưa', u: ['https://icecast.walmradio.com:8443/classic'] },
-    { k: 'francemusique', d: 2, ten: 'France Musique Concerts', ngan: 'France Musique', mo: 'Hoà nhạc của Radio France', u: ['https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3'] },
-    { k: 'absolutrelax', d: 2, ten: 'Absolut Relax', ngan: 'Absolut Relax', mo: 'Nhạc thư giãn, Đức', u: ['https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/aacp?maxvbr=3'] }
-  ];
-  const MAU_KENH = { 0: '#C2185B', 1: '#B23A2E', 2: '#4F6FA8', w: '#6A5BA8' };
-  const HUY_KENH = { 0: 'VOH', 1: 'VOV', 2: 'NHẠC', w: 'THẾ GIỚI' };
-  const KENH_MAP = {};
-  KENH.forEach(x => { x.huy = x.ngan.length <= 7 ? x.ngan.toUpperCase() : HUY_KENH[x.d]; x.mau = MAU_KENH[x.d]; KENH_MAP[x.k] = x; });
-  const WCACHE = {};
-  function kenh(k) {
-    if (KENH_MAP[k]) return KENH_MAP[k];
-    const w = S.theGioi.find(x => x.k === k) || WCACHE[k];
-    if (w) return { k, d: 'w', ten: w.ten, ngan: w.ten, mo: w.mo, u: [w.url], huy: 'THẾ GIỚI', mau: MAU_KENH.w, theGioi: true };
-    return null;
+  function chiaSe(tieuDe, chu) {
+    if (navigator.share) { navigator.share({ title: tieuDe, text: chu }).catch(() => { }); return; }
+    if (navigator.clipboard) navigator.clipboard.writeText(chu).then(() => bao('Đã chép vào bộ nhớ tạm — dán vào tin nhắn để gửi')).catch(() => bao('Không chép được'));
   }
-  DS.show = DS.show.filter(x => !(x.nguon === 'vov' && /^vovplus:/.test(x.id))); // VOV+ chưa lấy được tập
+  // chọn tệp từ máy (thay cho ACTION_GET_CONTENT)
+  function chonTep(nhan) {
+    return new Promise(ok => {
+      const i = document.createElement('input');
+      i.type = 'file'; i.accept = nhan; i.style.display = 'none';
+      document.body.appendChild(i);
+      let xong = false;
+      i.onchange = () => { xong = true; const f = i.files && i.files[0]; i.remove(); ok(f || null); };
+      window.addEventListener('focus', () => setTimeout(() => { if (!xong) { i.remove(); ok(null); } }, 1500), { once: true });
+      i.click();
+    });
+  }
+
+  /* ---------- Đài, kênh, show (ChuongTrinh, Kenh, KenhChon, DsShow, DaiChinh, YeuThich, TheGioi) ---------- */
+  const VOH = 0, VOV = 1, DAI_TG = 8;
+  const TEN_DAI = ['VOH', 'VOV', 'Capital', 'Heart', 'Classic FM', 'France Musique', 'WQXR', 'Swiss Classic'];
+  const MO_TA_DAI = ['Đài Tiếng nói Nhân dân TP.HCM', 'Đài Tiếng nói Việt Nam', 'Hit Music · London', 'Feel Good · London',
+    'Giao hưởng · London', 'Giao hưởng · Paris', 'Giao hưởng · New York', 'Giao hưởng · Zürich'];
+  const HUY_DAI = ['VOH', 'VOV', 'CAP', 'HRT', 'CFM', 'FMU', 'WQXR', 'RSC'];
+  const THU_TU_DAI = [0, 1, 4, 5, 6, 7, 2, 3];
+  const MAU_DAI = ['#E0705C', '#B9524A', '#4F86C6', '#E07A9E', '#6A5ACD', '#3E7C8C', '#8E6BB0', '#C0392B'];
+  const mauDai = d => d >= 0 && d < MAU_DAI.length ? MAU_DAI[d] : d === 9 ? '#7FA88A' : '#9C7A54';
+  const MAU_TG = ['#C0392B', '#4F86C6', '#3E7C8C', '#8E6BB0', '#B5651D', '#6A8D3A', '#D35F8D', '#5A6E8C', '#9C7A54', '#2E8B7A'];
+  function mauTG(id) { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return MAU_TG[(h & 0x7fffffff) % MAU_TG.length]; }
+
+  const VOHJ = 'https://1011337676.vnns.net/-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.';
+  const vohU = (b, p) => [VOHJ + b + '/htvc/' + p + '.adm.tms/playlist.m3u8'];
+  const mp3MR = (dai, ma, ten, moTa) => ({ dai, id: ma, ten, moTa, urls: ['https://media-ssl.musicradio.com/' + ma] });
+  const rf = (ma, ten, moTa) => ({ dai: 5, id: ma, ten, moTa, urls: ['https://icecast.radiofrance.fr/' + ma + '-midfi.mp3'] });
+  const KENH = [
+    { dai: 0, id: 'fm999mhz', ten: 'FM 99.9', moTa: 'VOH FM 99.9 MHz', urls: vohU('eyJ1cmkiOiIvaHR2Yy9WT0gtRk05OS45LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.zVLoKcCW3tFLySpEQHcYh11PHIxk2ZE1pj5P-GFIm1I-', 'VOH-FM99.9') },
+    { dai: 0, id: 'fm956mhz', ten: 'FM 95.6', moTa: 'VOH FM 95.6 MHz', urls: vohU('eyJ1cmkiOiIvaHR2Yy9WT0gtRk05NS42LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.isr2nlUkXOPGSxT-KT8FcZQFCcXn58RZrCyqoB3zDGg-', 'VOH-FM95.6') },
+    { dai: 0, id: 'fm877mhz', ten: 'FM 87.7', moTa: 'VOH FM 87.7 MHz', urls: vohU('eyJ1cmkiOiIvaHR2Yy9WT0gtRk04Ny43LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.uqGbd46T32wvTu5qrL2cOng9Vsf7ZHbSTE10PHpP2bE-', 'VOH-FM87.7') },
+    { dai: 0, id: 'am610khz', ten: 'AM 610', moTa: 'VOH AM 610 KHz', urls: vohU('eyJ1cmkiOiIvaHR2Yy9WT0gtQU02MTAuYWRtLnRtcy8iLCJleHAiOjE5MjQ5MjUyMjh9.dAa1es3LlAVnvQ-oLGNBqfEI0yz7fPrjEML_rJAklMQ-', 'VOH-AM610') },
+    { dai: 0, id: 'fm925mhz', ten: 'FM 92-92.5', moTa: 'VOH-M FM 92 - 92.5 MHz', urls: vohU('eyJ1cmkiOiIvaHR2Yy9WT0gtRk05Mi41LmFkbS50bXMvIiwiZXhwIjoxOTI0OTI1MjI4fQ.u5XcdU9KljAz3HgehDbCBbNEvSzWNAQTEKkU-DwH2K8-', 'VOH-FM92.5') },
+    { dai: 1, id: 'vov1', ten: 'VOV1', moTa: 'VOV1 · Thời sự', urls: ['https://audio-lss.vov.vn/live/vov1.m3u8', 'https://stream.vovlive.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8'] },
+    { dai: 1, id: 'vov2', ten: 'VOV2', moTa: 'VOV2 · Văn hoá – Xã hội', urls: ['https://audio-lss.vov.vn/live/vov2.m3u8', 'https://stream.vovlive.vn/vovlive/vov2.sdp_aac/playlist.m3u8'] },
+    { dai: 1, id: 'vov3', ten: 'VOV3', moTa: 'VOV3 · Âm nhạc', urls: ['https://audio-lss.vov.vn/live/vov3.m3u8', 'https://stream.vovlive.vn/vovlive/vov3.sdp_aac/playlist.m3u8'] },
+    { dai: 1, id: 'vov4', ten: 'VOV4', moTa: 'VOV4 · Dân tộc', urls: ['https://audio-lss.vov.vn/live/vov4.m3u8'] },
+    { dai: 1, id: 'vov5', ten: 'VOV5', moTa: 'VOV5 · Đối ngoại', urls: ['https://audio-lss.vov.vn/live/vov5.m3u8'] },
+    { dai: 1, id: 'vov247', ten: 'VOV24/7', moTa: 'VOV24/7 · English', urls: ['https://audio-lss.vov.vn/live/vov24_7.m3u8', 'https://stream.vovlive.vn/vovlive/vov247vov5English.sdp_aac/playlist.m3u8'] },
+    { dai: 1, id: 'gthn', ten: 'VOV GT Hà Nội', moTa: 'VOV Giao thông Hà Nội', urls: ['https://play.vovgiaothong.vn/live/gthn/playlist.m3u8', 'https://audio-lss.vov.vn/live/giao_thong_ha_noi.m3u8'] },
+    { dai: 1, id: 'gthcm', ten: 'VOV GT TP.HCM', moTa: 'VOV Giao thông TP.HCM', urls: ['https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8', 'https://stream.vovlive.vn/vovlive/vovGTHCM.sdp_aac/playlist.m3u8'] },
+    { dai: 1, id: 'mekong', ten: 'VOV Mekong', moTa: 'VOV Mekong FM', urls: ['https://play.vovgiaothong.vn/live/mekong/playlist.m3u8'] },
+    mp3MR(2, 'CapitalMP3', 'Capital UK', 'Capital · No.1 Hit Music'),
+    mp3MR(2, 'CapitalXTRANationalMP3', 'Capital XTRA', 'Capital XTRA · Hip-hop, R&B'),
+    mp3MR(2, 'CapitalDanceMP3', 'Capital Dance', 'Capital Dance'),
+    mp3MR(2, 'CapitalChillMP3', 'Capital Chill', 'Capital Chill'),
+    mp3MR(3, 'HeartUKMP3', 'Heart UK', 'Heart · Feel Good'),
+    mp3MR(3, 'HeartLondonMP3', 'Heart London', 'Heart London'),
+    mp3MR(3, 'Heart70sMP3', 'Heart 70s', 'Heart 70s'),
+    mp3MR(3, 'Heart80sMP3', 'Heart 80s', 'Heart 80s'),
+    mp3MR(3, 'Heart90sMP3', 'Heart 90s', 'Heart 90s'),
+    mp3MR(3, 'Heart00sMP3', 'Heart 00s', 'Heart 00s'),
+    mp3MR(3, 'HeartDanceMP3', 'Heart Dance', 'Heart Dance'),
+    mp3MR(3, 'HeartXmasMP3', 'Heart Xmas', 'Heart Christmas'),
+    mp3MR(4, 'ClassicFMMP3', 'Classic FM', "Classic FM · The World's Greatest Music"),
+    mp3MR(4, 'ClassicFMCalmMP3', 'Classic FM Calm', 'Classic FM Calm · nhẹ, thư giãn'),
+    mp3MR(4, 'ClassicFMMoviesMP3', 'Classic FM Movies', 'Classic FM Movies · nhạc phim'),
+    rf('francemusique', 'France Musique', 'France Musique · Radio France'),
+    rf('francemusiqueclassiqueplus', 'Classique Plus', 'France Musique · Classique Plus'),
+    rf('francemusiquebaroque', 'Baroque', 'France Musique · Baroque'),
+    rf('francemusiqueopera', 'Opéra', 'France Musique · Opéra'),
+    rf('francemusiqueconcertsradiofrance', 'Concerts', 'France Musique · Concerts Radio France'),
+    { dai: 6, id: 'wqxr', ten: 'WQXR', moTa: 'WQXR 105.9 · New York', urls: ['https://stream.wqxr.org/wqxr'] },
+    { dai: 6, id: 'operavore', ten: 'Operavore', moTa: 'WQXR Operavore · opera', urls: ['https://stream.wqxr.org/operavore'] },
+    { dai: 7, id: 'rsc', ten: 'Swiss Classic', moTa: 'Radio Swiss Classic', urls: ['https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128', 'https://stream.srg-ssr.ch/m/rsc_de/mp3_128'] }
+  ];
+  const KENH_CHON = [
+    { dai: DAI_TG, id: '96225a38-0601-11e8-ae97-52543be04c81', ten: "1.FM - Otto's Baroque Music Radio", moTa: 'Nhạc thính phòng cả ngày, bà bầu và trẻ em nghe càng tốt kkkk',
+      urls: ['https://strm112.1.fm/baroque_mobile_mp3', 'http://strm112.1.fm/baroque_mobile_mp3'], nuoc: 'CH' },
+    { dai: DAI_TG, id: '01042cd5-5fa0-4667-a023-283cb8aafc92', ten: 'Top Hits', moTa: 'Nhạc Mỹ mới, ngon hơn Spotify vì có biên tập viên chọn dùm kkkk',
+      urls: ['https://api.onlyhit.us/tophits', 'https://cdn.onlyhitsradio.net/tophits'], nuoc: 'US' },
+    { dai: DAI_TG, id: 'ae209b3a-d20a-48f2-b303-22d68e385bf4', ten: 'Absolut Relax', moTa: 'Kênh tui thích nhất, vì nhạc vibe tích cực được lựa chọn qua đôi tai của biên tập viên âm nhạc',
+      urls: ['https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/aacp?maxvbr=3', 'https://absolut-relax.live-sm.absolutradio.de/absolut-relax', 'https://edge19.live-sm.absolutradio.de/absolut-relax/stream/aacp'], nuoc: 'DE' },
+    { dai: DAI_TG, id: 'd1a54d2e-623e-4970-ab11-35f7b56c5ec3', ten: 'Classic Vinyl HD', moTa: 'Chỗ phát nhạc xưa Mỹ, tui ghiền lắm kkk',
+      urls: ['https://icecast.walmradio.com:8443/classic'], nuoc: 'US' }
+  ];
+  const laTG = k => k && k.dai === DAI_TG;
+  const huyK = k => k.dai >= 0 && k.dai < HUY_DAI.length ? HUY_DAI[k.dai] : (k.nuoc || 'WEB');
+  function huyKenh(k) {
+    if (k.dai === VOH) return k.ten.substring(k.ten.indexOf(' ') + 1);
+    if (k.dai === VOV) return k.ten.startsWith('VOV GT') ? 'GT' : k.ten.length <= 6 ? k.ten : 'VOV';
+    return huyK(k);
+  }
+  const kenhCua = d => KENH.filter(k => k.dai === d);
+  const KCACHE = {}; // kênh thế giới gặp khi tìm
+  function kenhTheoId(id) {
+    if (!id) return null;
+    return KENH.find(k => k.id === id) || KENH_CHON.find(k => k.id === id) || S.theGioi.find(k => k.id === id) || KCACHE[id] || null;
+  }
+  const kenhChonCo = id => KENH_CHON.some(k => k.id === id);
+  const gonTen = s => boDau(s).replace(/[^a-z0-9]/g, '');
+  const kenhChonTrung = k => !!k && (kenhChonCo(k.id) || KENH_CHON.some(c => gonTen(c.ten) === gonTen(k.ten)));
+
+  /* Show (ChuongTrinh) */
+  const SHOW = DS.show.map(x => {
+    const dai = x.d != null ? x.d : x.nguon === 'voh' ? 0 : x.nguon === 'vov' ? 1 : x.dai;
+    return { dai, id: x.s, kenh: x.nhom, ten: x.ten, trang: x.trang || x.id || '', guid: x.guid || '', nguon: x.nguon };
+  });
   const SHOW_MAP = {};
-  DS.show.forEach(x => { SHOW_MAP[x.s] = x; });
-  const dOfShow = x => x.nguon === 'voh' ? 0 : x.nguon === 'vov' ? 1 : 2;
-  const showMau = x => MAU_KENH[dOfShow(x)];
-  const showHuy = x => x.nguon === 'voh' ? (x.nhom.split(' ')[0] === 'AM' ? 'AM' : 'FM') : x.nguon === 'vov' ? 'VOV' : 'POD';
+  SHOW.forEach(s => { SHOW_MAP[s.id] = s; });
+  const showCua = d => SHOW.filter(s => s.dai === d);
+  const kenhDu = c => c.dai === VOH ? 'VOH ' + c.kenh : TEN_DAI[c.dai] + ' · ' + c.kenh;
+  const huyShow = c => c.dai === VOH ? (c.kenh.startsWith('AM') ? 'AM' : 'FM') : c.dai === VOV ? 'VOV' : 'POD';
+  function laBxh(ten) {
+    const t = ' ' + boDau(ten) + ' ';
+    if (t.indexOf('xep hang') >= 0 || t.indexOf('lan song xanh') >= 0 || t.indexOf('billboard') >= 0) return true;
+    return t.split(/[^a-z0-9]+/).some(w => w === 'top' || w === 'hit' || w === 'hits' || w === 'chart' || w === 'charts');
+  }
+  const NGUON_DAI = d => d === VOH ? 'bản sẵn trong app · tập mới cập nhật mỗi 6 giờ' : d === VOV ? 'bản sẵn trong app (VOV+ và vovlive.vn) · tập mới cập nhật mỗi 6 giờ' : 'podcast chọn sẵn trong app';
+
+  /* Yêu thích (YeuThich) — khoá: k<id kênh> | s<id show> */
+  const ytCo = kh => S.yt[kh] != null;
+  const ytLuc = kh => S.yt[kh] || 0;
+  function ytDao(kh) { if (ytCo(kh)) { delete S.yt[kh]; luu(); return false; } S.yt[kh] = now(); luu(); return true; }
+
+  /* Thứ tự các đài ở màn đầu (DaiChinh) — không có ▶ Radio trên iPhone */
+  const khoaDai = d => 'd' + d;
+  function hopLeKhoa(k) {
+    if (!k || k.length < 2) return false;
+    if (k[0] === 'k') return true;
+    if (k[0] !== 'd') return false;
+    const d = +k.slice(1);
+    return d >= 0 && d < TEN_DAI.length;
+  }
+  function daiMacDinh() {
+    const v = [];
+    let i = 0;
+    for (; i < THU_TU_DAI.length; i++) { v.push(khoaDai(THU_TU_DAI[i])); if (THU_TU_DAI[i] === VOV) { i++; break; } }
+    KENH_CHON.forEach(k => v.push('k' + k.id));
+    KENH.filter(k => ytCo('k' + k.id) && v.indexOf('k' + k.id) < 0).sort((a, b) => ytLuc('k' + a.id) - ytLuc('k' + b.id)).forEach(k => v.push('k' + k.id));
+    for (; i < THU_TU_DAI.length; i++) v.push(khoaDai(THU_TU_DAI[i]));
+    return v;
+  }
+  function daiChinh() {
+    if (!S.daiChinh) { S.daiChinh = daiMacDinh(); luu(); }
+    const v = S.daiChinh.filter((k, i, a) => hopLeKhoa(k) && a.indexOf(k) === i);
+    for (let i = 0; i < THU_TU_DAI.length; i++) {
+      const k = khoaDai(THU_TU_DAI[i]);
+      if (v.indexOf(k) >= 0) continue;
+      let sau = -1;
+      for (let j = i - 1; j >= 0 && sau < 0; j--) sau = v.indexOf(khoaDai(THU_TU_DAI[j]));
+      v.splice(sau + 1, 0, k);
+    }
+    S.daiChinh = v;
+    return v;
+  }
+  const daiCo = kh => daiChinh().indexOf(kh) >= 0;
+  function choChenDai() {
+    const v = daiChinh();
+    for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === 'k') return i + 1;
+    const i = v.indexOf(khoaDai(VOV));
+    return i >= 0 ? i + 1 : v.length;
+  }
+  function daiDao(k) {
+    const kh = 'k' + k.id, v = daiChinh();
+    const i = v.indexOf(kh);
+    let moi;
+    if (i >= 0) {
+      v.splice(i, 1); moi = false;
+      const j = S.daiThem.indexOf(kh);
+      if (j >= 0) { S.daiThem.splice(j, 1); if (tgCo(k.id)) tgBo(k.id); }
+      if (ytCo(kh)) delete S.yt[kh];
+    } else {
+      v.splice(choChenDai(), 0, kh); moi = true;
+      if (laTG(k) && !kenhChonCo(k.id) && !tgCo(k.id)) { tgThem(k); if (tgCo(k.id) && S.daiThem.indexOf(kh) < 0) S.daiThem.push(kh); }
+      if (!ytCo(kh)) S.yt[kh] = now();
+    }
+    luu();
+    log(moi ? 'Gắn sao một kênh (vào nhóm Các đài)' : 'Bỏ sao một kênh (rời nhóm Các đài)');
+    return moi;
+  }
+  function daiBoKenh(id) {
+    const kh = 'k' + id, v = daiChinh(), i = v.indexOf(kh);
+    if (i < 0) return;
+    v.splice(i, 1);
+    const j = S.daiThem.indexOf(kh); if (j >= 0) S.daiThem.splice(j, 1);
+    if (ytCo(kh)) delete S.yt[kh];
+    luu();
+  }
+  function daiDatThuTu(moi) {
+    const cu = daiChinh();
+    const v = [];
+    moi.forEach(k => { if (k && cu.indexOf(k) >= 0 && v.indexOf(k) < 0) v.push(k); });
+    if (!v.length) return false;
+    cu.forEach((k, i) => {
+      if (v.indexOf(k) >= 0) return;
+      let sau = -1;
+      for (let j = i - 1; j >= 0 && sau < 0; j--) sau = v.indexOf(cu[j]);
+      v.splice(sau + 1, 0, k);
+    });
+    S.daiChinh = v; luu();
+    return true;
+  }
+
+  /* Đài thế giới đã thêm (TheGioi) */
+  const TOI_DA_THEM = 60;
+  const tgCo = id => S.theGioi.some(k => k.id === id);
+  function tgThem(k) {
+    if (tgCo(k.id)) return 'Đã có "' + k.ten + '" ở màn đầu rồi';
+    if (S.theGioi.length >= TOI_DA_THEM) return 'Đã đủ ' + TOI_DA_THEM + ' đài — bỏ bớt rồi thêm';
+    S.theGioi.push({ dai: DAI_TG, id: k.id, ten: k.ten, moTa: k.moTa, urls: k.urls.slice(), nuoc: k.nuoc || '' });
+    luu();
+    return 'Đã thêm "' + k.ten + '" vào màn đầu';
+  }
+  function tgBo(id) {
+    const i = S.theGioi.findIndex(k => k.id === id);
+    if (i < 0) return 'Không thấy đài';
+    const k = S.theGioi.splice(i, 1)[0];
+    luu();
+    return 'Đã bỏ "' + k.ten + '" khỏi màn đầu';
+  }
+  function tgLenDau(id) { const i = S.theGioi.findIndex(k => k.id === id); if (i > 0) { S.theGioi.unshift(S.theGioi.splice(i, 1)[0]); luu(); } }
+  const tgViTri = id => S.theGioi.findIndex(k => k.id === id);
+  function kimKenh(k) {
+    if (laTG(k)) { const i = tgViTri(k.id), n = S.theGioi.length; return i >= 0 ? (i + 1) / (n + 1) : 0.5; }
+    if (k.dai === VOH) {
+      const f = parseInt(k.id.replace(/\D/g, ''), 10) / 10;
+      return f >= 88 && f <= 108 ? (f - 88) / 20 : 0.5;
+    }
+    const ds = kenhCua(k.dai), i = ds.indexOf(k);
+    return i >= 0 ? (i + 1) / (ds.length + 1) : 0.5;
+  }
+
+  /* Chuyển dữ liệu từ bản iPhone 1.0 (chạy trước khi có mã nguồn mới) */
+  function chuyenTuBanCu() {
+    if (!CU) return;
+    try {
+      const doiK = { voh999: 'fm999mhz', voh956: 'fm956mhz', voh877: 'fm877mhz', voh925: 'fm925mhz', voh610: 'am610khz', vovgthcm: 'gthcm', vovgthn: 'gthn', vovmekong: 'mekong', swissclassic: 'rsc' };
+      (CU.yt || []).forEach(kh => {
+        if (kh[0] === 's') S.yt[kh] = now();
+        else if (kh[0] === 'k') { const id = doiK[kh.slice(1)] || kh.slice(1); if (kenhTheoId(id)) S.yt['k' + id] = now(); }
+      });
+      (CU.theGioi || []).forEach(w => { if (w && w.k && w.url) S.theGioi.push({ dai: DAI_TG, id: w.k.replace(/^w/, ''), ten: w.ten, moTa: w.mo || '', urls: [w.url], nuoc: '' }); });
+      (CU.ghiChu || []).forEach(g => {
+        const id = +String(g.id).replace(/\D/g, '') || now();
+        S.ghiChu.push({ id, chu: g.chu || '', trucTiep: !!g.k, kenhId: doiK[g.k] || g.k || '', tenKenh: g.nguon || '', dangPhat: '', dai: g.k ? -1 : (g.s ? (SHOW_MAP[g.s] || {}).dai : -1),
+          uniq: g.u || '', showId: g.s || 0, tenShow: '', tieuDe: g.ep ? g.ep.t : '', url: g.ep ? g.ep.a || '' : '', viTri: g.u ? (g.ms || 0) : -1, nguonCu: g.nguon || '' });
+      });
+      if (CU.tk) S.tk = Object.assign(S.tk, CU.tk, { batDau: 0 });
+      if (CU.tron) S.tron = Object.assign(S.tron, CU.tron);
+      if (CU.thu) S.thu = Object.assign(S.thu, CU.thu);
+      if (CU.giong) S.giong = Object.assign(S.giong, CU.giong);
+      if (CU.vt) Object.keys(CU.vt).forEach(u => { S.vt[u] = [CU.vt[u], CU.daNghe && CU.daNghe[u] ? 1 : 0]; });
+      S.chuyenCu = CU.as || null; // ánh sáng chuyển ở phần ánh sáng
+      log('Đã chuyển dữ liệu từ bản iPhone 1.0');
+    } catch (x) { log('Chuyển dữ liệu bản cũ hỏng: ' + x.message); }
+    luu();
+  }
+  chuyenTuBanCu();
 
   /* ---------- Âm thanh: phần tử phát ---------- */
   function lamAudio() {
@@ -123,20 +390,20 @@
     document.body.appendChild(a);
     return a;
   }
-  const au = lamAudio();
-  const auAs = lamAudio();
-  const auThu = lamAudio();
+  const au = lamAudio();     // radio / tập nghe lại
+  const auAs = lamAudio();   // câu ánh sáng, chuông, nghe lại bản ghi
+  const auThu = lamAudio();  // Một Lá Thư
+  const auNote = lamAudio(); // ghi âm trong note
   const IM = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
   let moKhoa = false;
   function moKhoaAm() {
     if (moKhoa) return;
     moKhoa = true;
-    [auAs, auThu].forEach(a => { if (!a.src) { a.src = IM; a.play().then(() => a.pause()).catch(() => { }); } });
+    [auAs, auThu, auNote].forEach(a => { if (!a.getAttribute('src')) { a.src = IM; a.play().then(() => a.pause()).catch(() => { }); } });
     amCtx();
   }
   document.addEventListener('pointerdown', moKhoaAm, { capture: true });
   document.addEventListener('touchend', () => { const c = ctxA; if (c && c.state !== 'running') c.resume().catch(() => { }); }, { capture: true, passive: true });
-
   let ctxA = null;
   function amCtx() {
     if (!ctxA) {
@@ -148,263 +415,277 @@
     return ctxA;
   }
 
-  /* ---------- Trình phát chính ---------- */
-  const P = { cur: null, tt: 0, loi: '', batDau: 0, urlIdx: 0, ganDay: null, cho: false };
-  // tt: 0 chưa, 1 đang nạp, 2 đang phát, 3 tạm dừng, 4 hết, 5 lỗi
+  /* ---------- Trình phát chính (PhatNhac) ---------- */
+  const RANH = 0, DANG_NAP = 1, DANG_PHAT = 2, TAM_DUNG = 3, HET = 4, LOI = 5;
+  const P = { cur: null, tt: RANH, loi: '', batDau: 0, daNghe: 0, urlIdx: 0, cho: false, ghiChu: '' };
+  // P.cur: { k: kênh } hoặc { c: show, t: tập }
+  const coTap = () => !!P.cur;
+  const laTrucTiep = () => !!(P.cur && P.cur.k);
+  const dangChay = () => P.tt === DANG_PHAT || P.tt === DANG_NAP;
+  const radioChay = () => P.cur && dangChay();
+  function viTriMs() {
+    if (!P.cur) return 0;
+    if (P.cur.k) return P.tt === DANG_PHAT ? P.daNghe + (now() - P.batDau) : P.daNghe;
+    return Math.round((au.currentTime || 0) * 1000);
+  }
+  const tongMs = () => P.cur && P.cur.t && isFinite(au.duration) ? Math.round(au.duration * 1000) : 0;
   function apAmLuong() {
-    const t = S.tron;
-    let v = (t.radio == null ? 80 : t.radio) / 100;
-    if (AS.doc && S.as.ha) v *= (S.as.mucHa == null ? 50 : S.as.mucHa) / 100;
+    let v = (S.tron.radio == null ? 80 : S.tron.radio) / 100;
+    if (AS.doc && A_().ha) v *= Math.max(0, A_().mucHa) / 100;
     if (henG.mo != null) v *= henG.mo;
     au.volume = Math.max(0, Math.min(1, v));
-    // iPhone bỏ qua volume của <audio>: dùng tắt tiếng khi cần hạ hẳn
-    au.muted = isIOS && ((AS.doc && S.as.ha && (S.as.mucHa || 0) < 35) || (henG.mo != null && henG.mo < 0.3));
+    // iPhone bỏ qua volume của <audio>: chỉ tắt tiếng được khi cần hạ hẳn
+    au.muted = isIOS && ((AS.doc && A_().ha && A_().mucHa < 35) || (henG.mo != null && henG.mo < 0.3));
   }
-  function datNguon(url) {
-    au.src = url;
-    au.load();
-  }
+  function datNguon(url) { au.src = url; au.load(); }
   function choiAu() {
     apAmLuong();
     const p = au.play();
-    if (p && p.catch) p.catch(e => { log('play: ' + e.name + ' ' + e.message); if (e.name === 'NotAllowedError') { P.tt = 3; doi('phat'); } });
+    if (p && p.catch) p.catch(e => { log('Phát: ' + e.name + ' ' + e.message); if (e.name === 'NotAllowedError') { P.tt = TAM_DUNG; doi('phat'); } });
   }
-  function phatKenh(k) {
-    const kn = kenh(k);
-    if (!kn) return;
+  function batDauPhat(cur) {
     dongBuoi();
     dungThuNeuCan();
-    P.cur = { loai: 'kenh', k, ten: kn.ten, kn };
-    P.urlIdx = 0; P.tt = 1; P.loi = ''; P.batDau = now();
-    datNguon(kn.u[0]);
+    if (NOTE_NGHE.ma) thoiNgheNote();
+    P.cur = cur; P.tt = DANG_NAP; P.loi = ''; P.batDau = now(); P.daNghe = 0; P.urlIdx = 0; P.cho = false;
+  }
+  function moKenh(k) {
+    batDauPhat({ k });
+    datNguon(k.urls[0]);
     choiAu();
-    S.cuoi = { loai: 'kenh', k };
-    if (kn.theGioi && !KENH_MAP[k]) WCACHE[k] = WCACHE[k] || { ten: kn.ten, url: kn.u[0], mo: kn.mo };
-    capPhien();
-    luu(); doi('phat');
+    S.cuoi = { k: k.id };
+    if (laTG(k) && !kenhTheoId(k.id)) KCACHE[k.id] = k;
+    capPhien(); luu(); doi('phat');
     batNoiNeuCan();
+    log('Mở kênh ' + (laTG(k) ? k.ten : k.moTa));
   }
-  function timTap(s, u) {
-    const c = EP[s];
-    return c && (c.ds || []).find(x => x.u === u);
-  }
-  async function phatTap(s, u, tuMs) {
-    const sh = SHOW_MAP[s];
-    const ep = timTap(s, u) || (S.cuoi && S.cuoi.ep && S.cuoi.ep.u === u ? S.cuoi.ep : null);
-    if (!sh || !ep) { bao('Không tìm thấy tập này'); return; }
-    dongBuoi();
-    dungThuNeuCan();
-    P.cur = { loai: 'tap', s, u, ten: ep.t, sh, ep };
-    P.tt = 1; P.loi = ''; P.batDau = now();
-    S.cuoi = { loai: 'tap', s, u, ep: { u: ep.u, t: ep.t, mo: ep.mo, a: ep.a, q: ep.q } };
-    capPhien();
-    doi('phat');
+  async function moTap(c, t, tuMs) {
+    batDauPhat({ c, t });
+    S.cuoi = { s: c.id, t: { u: t.u, t: t.t, mo: t.mo, a: t.a, q: t.q, ngay: t.ngay, giay: t.giay } };
+    capPhien(); doi('phat');
     let url = '';
-    const tai = S.tai.find(x => x.u === u && x.tt === 2);
-    if (tai) {
-      try { const b = await tepDoc('tai:' + u); if (b) url = URL.createObjectURL(b); } catch (x) { }
-    }
-    if (!url) url = ep.a || await layAudioVoh(ep);
-    if (P.cur !== null && P.cur.u !== u) return;
-    if (!url) { P.tt = 5; P.loi = 'Tập này chưa có tệp tiếng — thử lại sau'; doi('phat'); return; }
-    ep.a = ep.a || url;
+    const tai = S.tai.find(x => x.u === t.u && x.tt === XONG);
+    if (tai) url = await urlTep('tai:' + t.u).catch(() => '');
+    if (!url) url = t.a || await layAudioVoh(t);
+    if (!P.cur || P.cur.t !== t) return;
+    if (!url) { P.tt = LOI; P.loi = 'Tập này chưa có tệp tiếng — thử lại sau'; doi('phat'); return; }
+    t.a = t.a || url;
     datNguon(url);
-    const vt = tuMs != null ? tuMs : (S.vt[u] || 0);
-    if (vt > 3000) {
-      const tua = () => { try { au.currentTime = vt / 1000; } catch (x) { } au.removeEventListener('loadedmetadata', tua); };
-      au.addEventListener('loadedmetadata', tua);
-    }
+    const v = S.vt[t.u];
+    const vt = tuMs != null ? tuMs : v && !v[1] ? v[0] : 0;
+    if (vt > 3000) au.addEventListener('loadedmetadata', function tua() { try { au.currentTime = vt / 1000; } catch (x) { } au.removeEventListener('loadedmetadata', tua); });
     choiAu();
     luu();
     batNoiNeuCan();
+    log('Mở tập "' + t.t + '" của ' + c.ten);
   }
-  async function layAudioVoh(ep) {
-    if (!ep.q) return '';
+  async function layAudioVoh(t) {
+    if (!t.q) return '';
     try {
-      const r = await fetch('https://api5.voh.com.vn/api/Radios/GetRadioDetail?uniqId=' + encodeURIComponent(ep.q));
+      const r = await fetch('https://api5.voh.com.vn/api/Radios/GetRadioDetail?uniqId=' + encodeURIComponent(t.q));
       const j = await r.json();
       return ((j.data || {}).radioDetail || {}).audioUrl || '';
-    } catch (x) { log('VOH audio: ' + x.message); return ''; }
+    } catch (x) { log('Lấy tệp tiếng VOH: ' + x.message); return ''; }
+  }
+  function tamDung() {
+    if (!P.cur) return;
+    if (P.cur.k) P.daNghe = viTriMs();
+    au.pause(); P.tt = TAM_DUNG;
+    dongBuoi(); dungNoiNeuCan();
+    doi('phat');
+  }
+  function tiepTuc() {
+    if (!P.cur) return;
+    if (P.cur.k) { P.tt = DANG_NAP; datNguon(P.cur.k.urls[P.urlIdx] || P.cur.k.urls[0]); }
+    else if (P.tt === HET) { try { au.currentTime = 0; } catch (x) { } }
+    P.batDau = now();
+    choiAu();
+    if (P.tt !== DANG_PHAT) P.tt = DANG_NAP;
+    capPhien(); batNoiNeuCan(); doi('phat');
   }
   function batTat() {
     if (!P.cur) {
       const c = S.cuoi;
-      if (c && c.loai === 'kenh') phatKenh(c.k);
-      else if (c && c.loai === 'tap') { EP[c.s] = EP[c.s] || { ds: [c.ep] }; if (!timTap(c.s, c.u)) EP[c.s].ds.push(c.ep); phatTap(c.s, c.u); }
+      if (c && c.k && kenhTheoId(c.k)) moKenh(kenhTheoId(c.k));
+      else if (c && c.s && c.t) { const sh = SHOW_MAP[c.s]; if (sh) moTap(sh, ganTap(sh, c.t)); }
       return;
     }
-    if (P.tt === 2 || P.tt === 1) {
-      au.pause();
-      P.tt = 3;
-      dongBuoi();
-      dungNoiNeuCan();
-    } else {
-      if (P.cur.loai === 'kenh') { // trực tiếp: nạp lại cho đúng giờ đang phát
-        P.tt = 1; datNguon(P.cur.kn.u[P.urlIdx] || P.cur.kn.u[0]);
-      } else if (P.tt === 4) { try { au.currentTime = 0; } catch (x) { } }
-      P.batDau = now();
-      choiAu();
-      if (P.tt !== 1) P.tt = 1;
-      capPhien();
-      batNoiNeuCan();
-    }
-    doi('phat');
+    if (dangChay()) tamDung(); else tiepTuc();
   }
   function dungHan() {
-    if (P.cur && P.cur.loai === 'tap') S.vt[P.cur.u] = Math.round(au.currentTime * 1000);
-    au.pause();
-    au.removeAttribute('src');
-    au.load();
+    if (P.cur && P.cur.t) luuViTri();
+    au.pause(); au.removeAttribute('src'); au.load();
     dongBuoi();
-    P.cur = null; P.tt = 0;
-    tatNoi();
-    huyHen();
-    luu();
-    doi('phat');
+    P.cur = null; P.tt = RANH;
+    tatNoi(); huyHen();
+    luu(); doi('phat');
   }
-  au.addEventListener('playing', () => { P.tt = 2; P.cho = false; doi('phat'); });
-  au.addEventListener('waiting', () => { if (P.tt === 2) { P.cho = true; doi('phat'); } });
-  au.addEventListener('pause', () => { if (P.tt === 2 && !au.ended && !AS.tamDungRadio) { P.tt = 3; dongBuoi(); doi('phat'); } });
+  function luuViTri(het) {
+    if (!P.cur || !P.cur.t) return;
+    const ms = het ? 0 : Math.round((au.currentTime || 0) * 1000);
+    S.vt[P.cur.t.u] = [ms, het ? 1 : 0];
+    luu();
+  }
+  au.addEventListener('playing', () => { if (P.cur && P.cur.k && P.tt !== DANG_PHAT) P.batDau = now(); P.tt = DANG_PHAT; P.cho = false; doi('phat'); });
+  au.addEventListener('waiting', () => { if (P.tt === DANG_PHAT) { P.cho = true; doi('phat'); } });
+  au.addEventListener('pause', () => { if (P.tt === DANG_PHAT && !au.ended && !AS.tamRadio && !henG.dangTat) { if (P.cur && P.cur.k) P.daNghe = viTriMs(); P.tt = TAM_DUNG; dongBuoi(); doi('phat'); } });
   au.addEventListener('ended', () => {
     if (!P.cur) return;
-    P.tt = 4;
-    if (P.cur.loai === 'tap') {
-      S.vt[P.cur.u] = 0; S.daNghe[P.cur.u] = 1; S.tk.soTap++;
-      luu();
-    }
-    dongBuoi();
-    dungNoiNeuCan();
-    doi('phat');
+    P.tt = HET;
+    if (P.cur.t) { luuViTri(true); S.tk.soTap++; luu(); }
+    dongBuoi(); dungNoiNeuCan(); doi('phat');
   });
   au.addEventListener('error', () => {
     if (!P.cur || !au.getAttribute('src')) return;
     const e = au.error;
-    log('Lỗi phát (' + (e ? e.code : '?') + '): ' + au.currentSrc);
-    if (P.cur.loai === 'kenh' && P.urlIdx + 1 < P.cur.kn.u.length) {
-      P.urlIdx++;
-      datNguon(P.cur.kn.u[P.urlIdx]);
-      choiAu();
-      return;
-    }
-    P.tt = 5;
-    P.loi = P.cur.loai === 'kenh' ? 'Đài đang không phát được — thử lại sau, hoặc chọn đài khác' : 'Tập này không phát được';
-    dongBuoi();
-    doi('phat');
+    log('Lỗi phát (' + (e ? e.code : '?') + '): ' + au.currentSrc.slice(0, 120));
+    if (P.cur.k && P.urlIdx + 1 < P.cur.k.urls.length) { P.urlIdx++; datNguon(P.cur.k.urls[P.urlIdx]); choiAu(); return; }
+    P.tt = LOI;
+    P.loi = P.cur.k ? 'Kênh đang không phát được — thử lại sau, hoặc chọn kênh khác' : 'Tập này không phát được — thử lại sau';
+    dongBuoi(); doi('phat');
   });
   au.addEventListener('timeupdate', () => {
-    if (P.cur && P.cur.loai === 'tap' && au.currentTime > 2) {
-      const ms = Math.round(au.currentTime * 1000);
-      if (Math.abs((S.vt[P.cur.u] || 0) - ms) > 5000) { S.vt[P.cur.u] = ms; luu(); }
+    if (P.cur && P.cur.t && au.currentTime > 2) {
+      const ms = Math.round(au.currentTime * 1000), v = S.vt[P.cur.t.u];
+      if (!v || Math.abs(v[0] - ms) > 5000) { S.vt[P.cur.t.u] = [ms, 0]; luu(); }
     }
   });
-
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
     try {
-      ms.setActionHandler('play', () => { if (P.tt !== 2) batTat(); });
-      ms.setActionHandler('pause', () => { if (P.tt === 2 || P.tt === 1) batTat(); });
+      ms.setActionHandler('play', () => { if (!dangChay()) batTat(); });
+      ms.setActionHandler('pause', () => { if (dangChay()) batTat(); });
       ms.setActionHandler('seekbackward', () => tua(-30000));
       ms.setActionHandler('seekforward', () => tua(30000));
       ms.setActionHandler('stop', () => dungHan());
     } catch (x) { }
   }
-  function capPhien() {
-    if (!('mediaSession' in navigator) || !P.cur) return;
+  function capPhien(tieuDe, nguoi) {
+    if (!('mediaSession' in navigator)) return;
     try {
       const c = P.cur;
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: c.ten,
-        artist: c.loai === 'kenh' ? 'Trực tiếp · Gadio' : c.sh.ten,
+        title: tieuDe || (c ? (c.k ? (laTG(c.k) ? c.k.ten : c.k.moTa) : c.t.t) : 'Gadio'),
+        artist: nguoi || (c ? (c.k ? 'Trực tiếp · Gadio' : c.c.ten) : 'Gadio'),
         album: 'Gadio',
         artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }]
       });
     } catch (x) { }
   }
-  function tua(ms) {
-    if (!P.cur || P.cur.loai !== 'tap') return;
-    try { au.currentTime = Math.max(0, au.currentTime + ms / 1000); } catch (x) { }
-    doi('phat');
-  }
-  function tuaToi(ms) {
-    if (!P.cur || P.cur.loai !== 'tap') return;
-    try { au.currentTime = Math.max(0, ms / 1000); } catch (x) { }
+  function tua(ms) { if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, au.currentTime + ms / 1000); } catch (x) { } doi('phat'); }
+  function tuaToi(ms) { if (!P.cur || !P.cur.t) return; try { au.currentTime = Math.max(0, ms / 1000); } catch (x) { } }
+  function trangThaiNgan() {
+    switch (P.tt) {
+      case DANG_NAP: return 'Đang nạp…';
+      case DANG_PHAT: return laTrucTiep() ? 'Đang phát trực tiếp' : 'Đang phát ' + gio(viTriMs());
+      case TAM_DUNG: return laTrucTiep() ? 'Tạm dừng' : 'Tạm dừng ở ' + gio(viTriMs());
+      case HET: return laTrucTiep() ? 'Kênh ngưng phát' : 'Đã nghe hết';
+      case LOI: return 'Lỗi — mở để xem';
+      default: return '';
+    }
   }
 
-  /* ---------- Hẹn giờ ngủ ---------- */
-  const henG = { het: 0, mo: null };
-  function datHen(phut) { henG.het = now() + phut * 60000; henG.mo = null; apAmLuong(); }
-  function huyHen() { henG.het = 0; henG.mo = null; apAmLuong(); }
-  function chuHen() {
-    if (!henG.het) return '';
-    if (henG.het - now() <= 10000) return 'Tới giờ ngủ, tiếng đang nhỏ dần';
-    return 'Hẹn giờ tắt lúc ' + gioChu(new Date(henG.het)) + ' (còn ' + tgian(henG.het - now() + 59000) + ')';
+  /* ---------- Hẹn giờ tắt (HenTat) ---------- */
+  const henG = { het: 0, mo: null, dangTat: false };
+  const NHO_DAN_MS = 10000;
+  function datHenMs(ms) { henG.het = now() + Math.max(0, ms); henG.mo = null; apAmLuong(); log('Hẹn giờ tắt: tắt lúc ' + gioChu(new Date(henG.het))); }
+  function huyHen() { const co = henG.het > 0; henG.het = 0; henG.mo = null; apAmLuong(); capAmNoi(); if (co) log('Bỏ hẹn giờ tắt'); }
+  const henCo = () => henG.het > 0;
+  function henConLai() { return henG.het ? Math.max(0, henG.het - now()) : -1; }
+  function demNguoc(ms) {
+    const s = Math.floor((Math.max(0, ms) + 999) / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, g = s % 60;
+    return h > 0 ? h + ':' + hai(m) + ':' + hai(g) : m + ':' + hai(g);
+  }
+  function henTrangThai() {
+    const con = henConLai();
+    if (con < 0) return '';
+    if (con < NHO_DAN_MS) return 'Hẹn giờ tắt: tới giờ, tiếng đang nhỏ dần…';
+    return 'Hẹn giờ tắt lúc ' + gioChu(new Date(henG.het)) + ' · còn ' + demNguoc(con);
   }
   function kiemHen() {
     if (!henG.het) return;
     const con = henG.het - now();
     if (con <= 0) {
-      if (P.cur && (P.tt === 2 || P.tt === 1)) { batTat(); }
+      henG.dangTat = true;
+      if (P.cur && dangChay()) tamDung();
       if (THU.chay) thuTamDung();
+      if (AS.doc) dungCau();
       tatNoi();
+      henG.dangTat = false;
       huyHen();
-      bao('Đã tắt theo hẹn giờ');
+      log('Hẹn giờ tắt: đã tắt');
+      bao('Đã tắt theo hẹn giờ — ngủ ngon nha');
       doi('phat');
-    } else if (con <= 10000) { henG.mo = con / 10000; apAmLuong(); if (NOI.g) NOI.g.gain.value = henG.mo * mucNoi(); }
+    } else if (con <= NHO_DAN_MS) { henG.mo = con / NHO_DAN_MS; apAmLuong(); capAmNoi(); }
   }
 
-  /* ---------- Thống kê nghe ---------- */
+  /* ---------- Sổ nghe (SoNghe) — đếm giây nghe ---------- */
   let buoi = null;
   function demGiay() {
-    if (!P.cur || P.tt !== 2 || P.cho || au.paused) return;
+    if (!P.cur || P.tt !== DANG_PHAT || P.cho || au.paused) return;
     const d = new Date(), k = ngayKhoa(d), tk = S.tk;
-    if (!tk.batDau) tk.batDau = d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+    if (!tk.batDau) tk.batDau = now();
     tk.ngay[k] = (tk.ngay[k] || 0) + 1000;
     tk.gio[d.getHours()] = (tk.gio[d.getHours()] || 0) + 1000;
-    const ten = P.cur.loai === 'kenh' ? P.cur.kn.ten : P.cur.sh.ten;
+    const ten = P.cur.k ? (laTG(P.cur.k) ? P.cur.k.ten : P.cur.k.moTa) : P.cur.c.ten;
     tk.ten[ten] = (tk.ten[ten] || 0) + 1000;
-    if (P.cur.loai === 'kenh') tk.tt += 1000; else tk.nl += 1000;
-    if (!buoi) { buoi = { ms: 0, ten }; tk.soBuoi++; }
+    if (P.cur.k) tk.tt += 1000; else tk.nl += 1000;
+    if (!buoi) { buoi = { ms: 0, ten, bd: now() }; tk.soBuoi++; }
     buoi.ms += 1000;
-    if (!tk.daiNhat || buoi.ms > tk.daiNhat.ms) tk.daiNhat = { ms: buoi.ms, ten, ngay: d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() };
+    if (!tk.daiNhat || buoi.ms > tk.daiNhat.ms) tk.daiNhat = { ms: buoi.ms, ten, bd: buoi.bd };
     if (buoi.ms % 15000 === 0) luu();
   }
   function dongBuoi() { if (buoi) { buoi = null; luu(); } }
 
-  /* ---------- Danh sách tập (show) ---------- */
+  /* ---------- Danh sách tập của show (DsTap) ---------- */
+  // tập: { u, t, mo, a (tệp tiếng), q (mã VOH), ngay 'yyyy-mm-dd…', giay }
   const EP = {};
-  const thoiLuong = s => s >= 3600 ? Math.floor(s / 3600) + ' giờ ' + (Math.round(s / 60) % 60 ? Math.round(s / 60) % 60 + ' phút' : '') : Math.round(s / 60) + ' phút';
-  function ngayTap(iso) {
-    const d = new Date(iso);
-    if (isNaN(d)) return '';
-    return THU_TEN[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+  const thoiLuong = s => s >= 3600 ? Math.floor(s / 3600) + ' giờ' + (Math.round(s / 60) % 60 ? ' ' + Math.round(s / 60) % 60 + ' phút' : '') : Math.max(1, Math.round(s / 60)) + ' phút';
+  const ngayHien = n => n && n.length >= 10 ? n.substr(8, 2) + '/' + n.substr(5, 2) + '/' + n.substr(0, 4) : '';
+  function isoVn(ts) { const d = new Date(ts + 7 * 3600e3); return d.toISOString().slice(0, 19); }
+  function dsTap(s) { return EP[s] || (EP[s] = { ds: [], trang: 0, tongTrang: 1, tong: 0, dangTai: false, tt: 'Đang mở…', luc: 0 }); }
+  function ganTap(sh, t) {
+    const d = dsTap(sh.id);
+    let x = d.ds.find(y => y.u === t.u);
+    if (!x) { x = Object.assign({}, t); d.ds.push(x); }
+    return x;
+  }
+  function tapTuTep(x) {
+    const ngay = x.ts ? isoVn(x.ts) : x.ngay || '';
+    let giay = x.giay || 0;
+    if (!giay && x.mo) { const m = /(\d+) giờ(?: (\d+) phút)?|(\d+) phút/.exec(x.mo); if (m) giay = m[3] ? +m[3] * 60 : (+m[1] * 3600 + (+m[2] || 0) * 60); }
+    return { u: x.u, t: x.t, a: x.a || '', q: x.q || '', ngay, giay };
   }
   function vohSangTap(x) {
     const m = /-([A-Za-z0-9=]+)\.html$/.exec(x.slug || '');
-    return { u: 'voh' + (x.idNew || x.id), q: m ? m[1] : '', t: x.title, mo: ngayTap(x.broadcastTime || x.publishedDate) + (x.duration ? ' · ' + thoiLuong(x.duration) : ''), a: x.audioUrl || '', ts: Date.parse(x.broadcastTime || x.publishedDate) || 0 };
+    const ts = Date.parse((x.broadcastTime || x.publishedDate || '') + '+07:00') || 0;
+    return { u: 'voh' + (x.idNew || x.id), q: m ? m[1] : '', t: x.title, a: x.audioUrl || '', ngay: ts ? isoVn(ts) : '', giay: x.duration || 0 };
   }
-  async function taiTap(s, them) {
-    const sh = SHOW_MAP[s];
-    if (!sh) return;
-    const c = EP[s] = EP[s] || { ds: [], trang: 0, tongTrang: 1, tong: 0, dangTai: false, cap: 0 };
+  async function taiTap(sh, them) {
+    const c = dsTap(sh.id);
     if (c.dangTai) return;
-    c.dangTai = true; c.loi = '';
+    c.dangTai = true;
+    if (!c.ds.length) c.tt = 'Đang hỏi đài danh sách tập…';
     doi('tap');
     try {
       if (sh.nguon === 'voh') await taiVoh(sh, c, them);
       else if (sh.nguon === 'rss') await taiRss(sh, c);
       else await taiTep(sh, c);
-    } catch (x) { log('Tải tập ' + sh.ten + ': ' + x.message); c.loi = 'Chưa lấy được danh sách tập — kiểm tra mạng rồi bấm làm mới'; }
-    c.dangTai = false;
+    } catch (x) {
+      log('Tải tập ' + sh.ten + ' hỏng: ' + x.message);
+      c.tt = c.ds.length ? 'Chưa làm mới được — đang xem bản cũ' : 'Chưa lấy được danh sách tập — kiểm tra mạng rồi bấm làm mới';
+    }
+    c.dangTai = false; c.luc = now();
     doi('tap');
   }
   async function taiTep(sh, c) {
-    const r = await fetch('data/ep/' + sh.s + '.json', { cache: 'no-cache' });
-    if (!r.ok) { c.loi = 'Danh sách tập của show này đang được cập nhật, quay lại sau ít phút'; return; }
+    const r = await fetch('data/ep/' + sh.id + '.json', { cache: 'no-cache' });
+    if (!r.ok) { c.tt = 'Danh sách tập của show này đang được cập nhật — quay lại sau ít phút'; return; }
     const j = await r.json();
-    c.ds = j.ds || []; c.cap = j.cap || 0; c.trang = 1; c.tongTrang = 1; c.tong = j.tong || c.ds.length;
-    c.nguonTt = 'Cập nhật ' + (c.cap ? ngayTap(new Date(c.cap).toISOString()) + ' ' + gioChu(new Date(c.cap)) : '');
+    c.ds = (j.ds || []).map(tapTuTep); c.trang = 1; c.tongTrang = 1; c.tong = c.ds.length;
+    c.tt = c.ds.length ? c.ds.length + ' tập · cập nhật ' + ngayGio(j.cap) : 'Show này chưa có tập nào';
   }
-  let vohTrucTiep = null; // null: chưa thử, true: gọi thẳng được, false: phải dùng tệp cập nhật
+  let vohTrucTiep = null; // null: chưa thử; true: gọi thẳng được; false: dùng bản cập nhật
   async function taiVoh(sh, c, them) {
     if (vohTrucTiep !== false) {
       try {
@@ -417,35 +698,85 @@
         if (them) { const co = new Set(c.ds.map(x => x.u)); moi.forEach(x => { if (!co.has(x.u)) c.ds.push(x); }); }
         else c.ds = moi;
         c.trang = rl.currentPage || trang; c.tongTrang = rl.totalPages || 1; c.tong = rl.totalCount || c.ds.length;
-        c.nguonTt = 'Lấy thẳng từ VOH lúc ' + gioChu(new Date());
+        c.tt = c.ds.length + '/' + c.tong + ' tập · lấy thẳng từ VOH lúc ' + gioChu(new Date());
         return;
-      } catch (x) { log('VOH trực tiếp không được (' + x.message + '), dùng bản cập nhật'); vohTrucTiep = false; }
+      } catch (x) { log('VOH không cho gọi thẳng (' + x.message + ') → dùng bản cập nhật'); vohTrucTiep = false; }
     }
     if (!them) await taiTep(sh, c);
   }
   async function taiRss(sh, c) {
     let xml = '';
-    try {
-      const r = await fetch(sh.id);
-      xml = await r.text();
-    } catch (x) { log('RSS trực tiếp không được: ' + x.message); }
+    try { const r = await fetch(sh.trang); if (r.ok) xml = await r.text(); } catch (x) { log('Podcast không cho gọi thẳng: ' + x.message); }
     if (!xml) { await taiTep(sh, c); return; }
     const d = new DOMParser().parseFromString(xml, 'text/xml');
     const ds = [];
     d.querySelectorAll('item').forEach(it => {
       const enc = it.querySelector('enclosure');
       if (!enc) return;
-      const t = (it.querySelector('title') || {}).textContent || '';
-      const pd = (it.querySelector('pubDate') || {}).textContent || '';
-      let dur = '';
+      const t = ((it.querySelector('title') || {}).textContent || '').trim();
+      const ts = Date.parse((it.querySelector('pubDate') || {}).textContent || '') || 0;
+      let giay = 0;
       const du = it.getElementsByTagName('itunes:duration')[0];
-      if (du) { const p = du.textContent.split(':').map(Number); const sgi = p.reduce((a, b) => a * 60 + b, 0); if (sgi) dur = ' · ' + thoiLuong(sgi); }
-      ds.push({ u: 'r' + (enc.getAttribute('url') || '').slice(-60), a: enc.getAttribute('url'), t: t.trim(), mo: ngayTap(pd) + dur });
+      if (du) giay = du.textContent.split(':').map(Number).reduce((a, b) => a * 60 + b, 0) || 0;
+      const a = enc.getAttribute('url') || '';
+      if (t && a) ds.push({ u: 'r' + a.slice(-60), a, t, ngay: ts ? isoVn(ts) : '', giay });
     });
-    c.ds = ds.slice(0, 200); c.trang = 1; c.tongTrang = 1; c.tong = ds.length;
-    c.nguonTt = 'Lấy thẳng từ podcast lúc ' + gioChu(new Date());
+    c.ds = ds.slice(0, 200); c.trang = 1; c.tongTrang = 1; c.tong = c.ds.length;
+    c.tt = c.ds.length + ' tập · lấy thẳng từ podcast lúc ' + gioChu(new Date());
   }
 
+  /* ---------- Tải tập về máy (TaiVe) ---------- */
+  const CHO = 0, DANG = 1, XONG = 2, DUNG = 3, LOI_TAI = 4;
+  const DANG_TAI = {};
+  function taiThem(c, t) {
+    let m = S.tai.find(x => x.u === t.u);
+    if (m && m.tt === XONG) return 'Tập này đã tải về máy rồi';
+    if (m && (m.tt === DANG || m.tt === CHO)) return 'Đang tải tập này';
+    if (!m) { m = { u: t.u, s: c.id, dai: c.dai, t: t.t, tenShow: c.ten, a: t.a || '', q: t.q || '', ngay: t.ngay || '', giay: t.giay || 0, tt: CHO, loi: '', daTai: 0, co: 0, tong: 0 }; S.tai.push(m); }
+    m.tt = CHO; m.loi = '';
+    luu(); chayTai(m);
+    return 'Đang tải "' + t.t + '" về máy — giữ app mở tới khi xong';
+  }
+  const phanTram = m => m.tong > 0 ? Math.min(100, Math.floor(m.daTai * 100 / m.tong)) : -1;
+  async function chayTai(m) {
+    if (DANG_TAI[m.u]) return;
+    const ac = new AbortController();
+    DANG_TAI[m.u] = ac;
+    m.tt = DANG; m.loi = ''; doi('tai');
+    try {
+      const url = m.a || await layAudioVoh(m);
+      if (!url) throw new Error('không có tệp tiếng');
+      m.a = url;
+      const r = await fetch(url, { signal: ac.signal });
+      if (!r.ok) throw new Error('đài trả ' + r.status);
+      m.tong = +r.headers.get('content-length') || 0;
+      const rd = r.body.getReader(); const phan = []; let lan = 0;
+      m.daTai = 0;
+      for (; ;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        phan.push(value); m.daTai += value.length;
+        if (++lan % 40 === 0) { doi('tai'); doi('phat'); }
+      }
+      await tepGhi('tai:' + m.u, new Blob(phan, { type: r.headers.get('content-type') || 'audio/mpeg' }));
+      m.tt = XONG; m.co = m.daTai;
+      log('Tải xong "' + m.t + '" (' + co(m.co) + ')');
+    } catch (e) {
+      m.tt = e.name === 'AbortError' ? DUNG : LOI_TAI;
+      m.loi = e.name === 'AbortError' ? '' : (/Failed to fetch|Load failed|NetworkError|TypeError/i.test(e.message + e.name) ? 'đài không cho tải bằng trình duyệt — vẫn nghe trực tuyến được' : e.message);
+      log('Tải "' + m.t + '" hỏng: ' + e.message);
+    }
+    delete DANG_TAI[m.u];
+    luu(); doi('tai'); doi('phat');
+  }
+  function taiXoa(u) {
+    const ac = DANG_TAI[u]; if (ac) ac.abort();
+    S.tai = S.tai.filter(x => x.u !== u);
+    quenUrl('tai:' + u); tepXoa('tai:' + u);
+    luu(); doi('tai');
+  }
+  const taiTheoUniq = u => S.tai.find(x => x.u === u);
+  const chuTai = m => !m ? '' : m.tt === XONG ? 'xong' : m.tt === DANG ? (phanTram(m) >= 0 ? phanTram(m) + '%' : 'đang tải') : 'chờ';
   /* ---------- Tiếng ồn (WebAudio, tạo ngay trong máy) ---------- */
   const TEN_ON = ['Trắng', 'Hồng', 'Nâu', 'Xanh dương', 'Tím', 'Sóng biển', 'Mưa', 'Binaural', 'Isochronic',
     'Mưa lâm râm', 'Mưa mái tôn', 'Mưa rào', 'Mưa có sấm xa', 'Suối chảy', 'Gió', 'Lửa trại', 'Đêm dế', 'Chim rừng',
@@ -501,7 +832,6 @@
     if (!t1) NOI.nut.push(o);
     return o;
   }
-  const ngau = (a, b) => a + Math.random() * (b - a);
   // nốt gõ có đuôi ngân (hang, kalimba, chuông nhỏ)
   function not(tan, t, dai, muc, dich, kieu) {
     const c = amCtx(), g = c.createGain();
@@ -665,273 +995,1164 @@
   let thuOnMo = false;
   function batNoiNeuCan() { if (S.tron.bat && !THU.mo && (!dangNoi() || NOI.loai !== S.tron.loai)) phatNoi(S.tron.loai); }
   function dungNoiNeuCan() { if (!thuOnMo && !THU.mo) tatNoi(); }
-  const radioChay = () => P.cur && (P.tt === 2 || P.tt === 1);
 
-  /* ---------- Ánh sáng ---------- */
-  const TIENG = [['chuong', 'Chuông tỉnh thức', 'chuongbat'], ['chuonggio', 'Chuông gió', 'chuonggio'], ['baotin', 'Báo tin', 'baotin'], ['binhminh', 'Bình minh', 'binhminh'],
-    ['chim', 'Chim hót', 'chim'], ['chimsom', 'Chim sớm', 'chimsom'], ['dango', 'Đàn gõ', 'dango'], ['danhac', 'Đàn hạc', 'danhac'], ['giot', 'Giọt nước', 'giot'],
-    ['giotsuong', 'Giọt sương', 'giotsuong'], ['hopnhac', 'Hộp nhạc', 'hopnhac'], ['kalimba', 'Kalimba', 'kalimba'], ['kalimbasang', 'Kalimba sáng', 'kalimbasang'],
-    ['piano', 'Piano', 'piano'], ['sao', 'Lấp lánh', 'sao'], ['song', 'Sóng', 'song'], ['tich', 'Tích', 'tich']];
-  const AS = { dem: 0, doc: null, vua: null, phien: new Set(), urlGhi: {}, tamDungRadio: false, hen: 0 };
-  const A_ = () => S.as;
-  function tatCaCau() {
-    const a = A_(), ds = [];
-    DS.cau.forEach(x => { if (a.xoaGoc.indexOf(x.id) < 0) ds.push({ id: x.id, chu: x.chu, ms: x.ms, l: a.chuyen && a.chuyen[x.id] != null ? a.chuyen[x.id] : 0, goc: true, giong: 'Giọng đọc có sẵn' }); });
-    a.cauTu.forEach(x => ds.push({ id: x.id, chu: x.chu, ms: x.ms || 0, l: x.l, ghi: !!x.ghi, giong: x.ghi ? 'Ghi âm của bạn' : 'Giọng đọc của iPhone' }));
-    return ds;
+  function capAmNoi() {
+    if (!NOI.g || !ctxA) return;
+    let v = mucNoi();
+    if (henG.mo != null) v *= henG.mo;
+    if (AS.doc && A_().ha) v *= Math.max(0, A_().mucHa) / 100;
+    NOI.g.gain.setTargetAtTime(v, ctxA.currentTime, 0.25);
   }
-  function chuDe() {
-    const a = A_(), ds = tatCaCau();
-    const dem = l => ds.filter(x => x.l === l).length, tat = l => ds.filter(x => x.l === l && a.tat[x.id]).length;
-    const r = [{ id: 0, ten: 'Ánh sáng Tâm', bat: !!a.tam, so: dem(0), tat: tat(0) }];
-    if (dem(1) > 0 || a.tri) r.push({ id: 1, ten: 'Ánh sáng Trí', bat: !!a.tri, so: dem(1), tat: tat(1) });
-    a.chuDe.forEach(c => r.push({ id: c.id, ten: c.ten, bat: !!c.bat, so: dem(c.id), tat: tat(c.id), tuThem: ds.filter(x => x.l === c.id && !x.goc).length }));
+  const tenOn = (l, nhip) => (l === 7 || l === 8) ? TEN_ON[l] + ' · ' + tenNhip(nhip) : TEN_ON[l];
+  const NHIP = [2, 6, 10, 16, 40], TEN_NHIP = ['Delta', 'Theta', 'Alpha', 'Beta', 'Gamma'];
+  const chuanNhip = n => NHIP.indexOf(+n) >= 0 ? +n : 10;
+  const tenNhip = n => { const i = NHIP.indexOf(+n); return i >= 0 ? TEN_NHIP[i] + ' ' + n + ' Hz' : n + ' Hz'; };
+
+  /* ---------- Ánh sáng (AnhSang) ---------- */
+  const TAM = 0, TRI = 1, CAO = 1000000;
+  const TEN_AS = ['Ánh sáng Tâm', 'Ánh sáng Trí'], TEN_CAO = 'Ánh sáng cao nhất';
+  const MO_TA_CAO = 'Lời nhắc quan trọng nhất lúc này — phát dày hơn';
+  const MO_TA_AS = ['Tâm linh, hạnh phúc, thức tỉnh', 'Kiến thức tâm lý, kinh tế…'];
+  const UU_TIEN_TOI_DA = 100, DAI_TOI_DA = 3900, TOI_DA_CHU_DE = 40, TEN_CHU_DE_TOI_DA = 40;
+  const LOI_TRONG = -1, LOI_TRUNG = -2, LOI_NHIEU = -3, LOI_KHONG_THAY = -5;
+  const CHUONG_TRUOC_MS = 2000, HA_TRUOC_MS = 1000, GIU_SAU_MS = 2000, NGHE_DU_MS = 3000;
+  const TIENG = [['chuong', 'Chuông tỉnh thức'], ['giot', 'Giọt nước'], ['giotsuong', 'Giọt sương'], ['chim', 'Chim hót'],
+    ['chimsom', 'Chim sớm'], ['kalimba', 'Kalimba'], ['kalimbasang', 'Kalimba sáng'], ['dango', 'Đàn gỗ'],
+    ['danhac', 'Đàn hạc'], ['piano', 'Piano nhẹ'], ['hopnhac', 'Hộp nhạc'], ['chuonggio', 'Chuông gió'],
+    ['sao', 'Sáo trúc'], ['song', 'Sóng biển êm'], ['binhminh', 'Bình minh'], ['baotin', 'Báo tin'],
+    ['tich', 'Tích nhẹ'], ['chuongbat', 'Chuông bát']];
+  const MA_RIENG = 'rieng';
+  if (!S.as) S.as = { bat: true, tam: true, tri: true, cao: true, phut: 5, giay: 0, xao: true, ha: true, mucHa: 50, chuong: true, tieng: 'chuong', uuTien: 30 };
+  if (!S.asSo) S.asSo = { them: [], doiLoai: {}, bo: {}, tat: {}, daPhat: {}, luot: {}, chuDe: [], viTri: {}, loaiVua: TRI, noCao: 0.5, caoVua: '' };
+  const A_ = () => S.as;
+  const SO = () => S.asSo;
+  (function chuyenAsCu() {
+    const c = S.chuyenCu;
+    if (!c) return;
+    delete S.chuyenCu;
+    try {
+      ['bat', 'tam', 'tri', 'xao', 'chuong', 'ha', 'mucHa', 'tieng'].forEach(k => { if (c[k] != null) S.as[k] = c[k]; });
+      if (c.giay) datKhoang(c.giay);
+      (c.chuDe || []).forEach(d => SO().chuDe.push({ id: d.id, ten: d.ten, bat: d.bat !== false }));
+      (c.cauTu || []).forEach(x => SO().them.push({ id: x.id, loai: x.l || 0, chu: x.chu, ms: x.ms || 0, luc: now(), giong: x.ghi ? 'Ghi âm' : 'Giọng đọc của iPhone', tep: x.ghi ? 'idb' : '' }));
+      Object.keys(c.chuyen || {}).forEach(k => { SO().doiLoai[k] = c.chuyen[k]; });
+      (c.xoaGoc || []).forEach(k => { SO().bo[k] = 1; });
+      Object.keys(c.tat || {}).forEach(k => { SO().tat[k] = 1; });
+    } catch (x) { log('Chuyển ánh sáng bản cũ hỏng: ' + x.message); }
+    luu();
+  })();
+
+  const GOC = DS.cau.map(x => ({ id: x.id, ms: x.ms, chu: x.chu, tep: 'a:' + x.id, giong: 'A New Earth', goc: true, loai: TAM }));
+  const ghiAm = c => !c.goc && c.id[0] === 'g';
+  const chuDeTim = id => SO().chuDe.find(d => d.id === id);
+  const dsChuDe = () => [TAM, TRI, CAO].concat(SO().chuDe.map(d => d.id));
+  const coChuDe = id => id === TAM || id === TRI || id === CAO || !!chuDeTim(id);
+  const coSan = id => id === TAM || id === TRI || id === CAO;
+  function tenCD(id) { if (id === TRI) return TEN_AS[TRI]; if (id === CAO) return TEN_CAO; const d = id >= 2 ? chuDeTim(id) : null; return d ? d.ten : TEN_AS[TAM]; }
+  function batChuDe(id) { const a = A_(); if (id === TAM) return a.tam; if (id === TRI) return a.tri; if (id === CAO) return a.cao; const d = chuDeTim(id); return !!(d && d.bat); }
+  function datBatChuDe(id, b) {
+    const a = A_();
+    if (id === TAM) a.tam = b; else if (id === TRI) a.tri = b; else if (id === CAO) a.cao = b;
+    else { const d = chuDeTim(id); if (!d) return false; d.bat = b; }
+    luu(); return true;
+  }
+  const chuanTenCD = s => { let t = String(s || '').normalize('NFC').replace(/[\s \u0000-\u001f]+/g, ' ').trim(); if (t.length > TEN_CHU_DE_TOI_DA) t = t.slice(0, TEN_CHU_DE_TOI_DA).trim(); return t; };
+  function tenDaCo(ten, tru) {
+    const k = chuan(ten);
+    if (tru !== TAM && chuan(TEN_AS[TAM]) === k) return true;
+    if (tru !== TRI && chuan(TEN_AS[TRI]) === k) return true;
+    if (tru !== CAO && chuan(TEN_CAO) === k) return true;
+    return SO().chuDe.some(d => d.id !== tru && chuan(d.ten) === k);
+  }
+  function themChuDe(tenGo) {
+    const t = chuanTenCD(tenGo);
+    if (!chuan(t)) return LOI_TRONG;
+    if (tenDaCo(t, -1)) return LOI_TRUNG;
+    if (SO().chuDe.length >= TOI_DA_CHU_DE) return LOI_NHIEU;
+    let id = 2;
+    SO().chuDe.forEach(d => { id = Math.max(id, d.id + 1); });
+    SO().them.forEach(c => { if (c.loai !== CAO) id = Math.max(id, c.loai + 1); });
+    Object.keys(SO().doiLoai).forEach(k => { const l = SO().doiLoai[k]; if (l !== CAO) id = Math.max(id, l + 1); });
+    if (id === CAO) id++;
+    SO().chuDe.push({ id, ten: t, bat: true });
+    luu();
+    return id;
+  }
+  function doiTenChuDe(id, tenGo) {
+    const d = chuDeTim(id);
+    if (!d) return LOI_KHONG_THAY;
+    const t = chuanTenCD(tenGo);
+    if (!chuan(t)) return LOI_TRONG;
+    if (tenDaCo(t, id)) return LOI_TRUNG;
+    d.ten = t; luu();
+    return 0;
+  }
+  const soCauTuThem = id => SO().them.filter(c => c.loai === id).length;
+  function xoaChuDe(id, xoaCau) {
+    const d = chuDeTim(id);
+    if (!d) return -1;
+    let n = 0;
+    const so = SO();
+    for (let i = so.them.length - 1; i >= 0; i--) {
+      const c = so.them[i];
+      if (c.loai !== id) continue;
+      n++;
+      if (xoaCau) { so.them.splice(i, 1); delete so.daPhat[c.id]; delete so.tat[c.id]; xoaTepCau(c); }
+      else c.loai = TAM;
+    }
+    Object.keys(so.doiLoai).forEach(k => {
+      if (so.doiLoai[k] !== id) return;
+      n++;
+      if (xoaCau) { delete so.doiLoai[k]; so.bo[k] = 1; delete so.daPhat[k]; }
+      else delete so.doiLoai[k];
+    });
+    so.chuDe = so.chuDe.filter(x => x.id !== id);
+    delete so.viTri[id];
+    luu();
+    return n;
+  }
+  function loaiCua(c) { if (!c.goc) return c.loai; const l = SO().doiLoai[c.id]; return l != null && coChuDe(l) ? l : c.loai; }
+  const banSao = (c, loai) => c.loai === loai ? c : Object.assign({}, c, { loai });
+  function cua(loai) {
+    const so = SO(), v = [];
+    GOC.forEach(c => { if (!so.bo[c.id] && loaiCua(c) === loai) v.push(banSao(c, loai)); });
+    so.them.forEach(c => { if (c.loai === loai) v.push(c); });
+    return v;
+  }
+  const cuaPhat = loai => cua(loai).filter(c => !SO().tat[c.id]);
+  const tatCau = id => !!SO().tat[id];
+  function datTatCau(id, t) { if (!theoIdCau(id)) return false; if (t) { SO().tat[id] = 1; delete SO().daPhat[id]; } else delete SO().tat[id]; luu(); return true; }
+  const soTat = loai => cua(loai).filter(c => SO().tat[c.id]).length;
+  const soCau = loai => cua(loai).length;
+  function theoIdCau(id) {
+    const so = SO();
+    const t = so.them.find(c => c.id === id);
+    if (t) return t;
+    const g = GOC.find(c => c.id === id);
+    return g && !so.bo[id] ? banSao(g, loaiCua(g)) : null;
+  }
+  const soCauDung = () => dsChuDe().reduce((n, l) => n + (batChuDe(l) ? cuaPhat(l).length : 0), 0);
+  function xoaCauAS(id) {
+    const so = SO();
+    const i = so.them.findIndex(c => c.id === id);
+    if (i >= 0) { const c = so.them.splice(i, 1)[0]; delete so.daPhat[id]; delete so.tat[id]; xoaTepCau(c); luu(); return c.tep || ''; }
+    if (GOC.some(c => c.id === id)) { so.bo[id] = 1; delete so.daPhat[id]; luu(); return ''; }
+    return null;
+  }
+  function xoaTepCau(c) { if (c && c.tep === 'idb') { quenUrl('cau:' + c.id); tepXoa('cau:' + c.id); } }
+  function doiLoaiCau(id, moi) {
+    if (moi == null) { const c = theoIdCau(id); if (!c) return false; moi = c.loai === TAM ? TRI : TAM; }
+    if (!coChuDe(moi)) return false;
+    const so = SO();
+    const t = so.them.find(c => c.id === id);
+    if (t) { t.loai = moi; luu(); return true; }
+    const g = GOC.find(c => c.id === id);
+    if (!g) return false;
+    if (moi === g.loai) delete so.doiLoai[id]; else so.doiLoai[id] = moi;
+    luu(); return true;
+  }
+  function themCau(c) { c.goc = false; if (!coChuDe(c.loai)) c.loai = TAM; SO().them.push(c); luu(); }
+  function layLaiGoc() { const n = Object.keys(SO().bo).length; SO().bo = {}; luu(); return n; }
+  const soGocDaXoa = () => Object.keys(SO().bo).length;
+  function tachCau(s) {
+    const v = [];
+    s = String(s || '').replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, '\n');
+    let cau = [];
+    s.split('\n').forEach(l => {
+      const d = l.replace(/ /g, ' ').trim();
+      if (!d) { if (cau.length) v.push(cau.join('\n')); cau = []; } else cau.push(d);
+    });
+    if (cau.length) v.push(cau.join('\n'));
+    return v;
+  }
+  function trungCau(chu) {
+    const k = chuan(chu);
+    if (!k) return null;
+    const so = SO();
+    const t = so.them.find(c => !ghiAm(c) && chuan(c.chu) === k);
+    if (t) return t.id;
+    const g = GOC.find(c => !so.bo[c.id] && chuan(c.chu) === k);
+    return g ? g.id : null;
+  }
+  function soatAS(s) {
+    const r = { moi: [], trung: 0, daiQua: 0 }, thay = {};
+    tachCau(s).forEach(c => {
+      const k = chuan(c);
+      if (!k) return;
+      if (c.length > DAI_TOI_DA) { r.daiQua++; return; }
+      if (thay[k] || trungCau(c)) { r.trung++; return; }
+      thay[k] = 1; r.moi.push(c);
+    });
     return r;
   }
-  function cauDung() {
-    const a = A_(), bat = new Set(chuDe().filter(c => c.bat).map(c => c.id));
-    return tatCaCau().filter(x => bat.has(x.l) && !a.tat[x.id]);
+  // nhịp đọc
+  const chuanPhut = p => p < 1 ? 1 : p > 240 ? 240 : p;
+  const chuanGiay = g => g <= 0 ? 0 : g < 10 ? 10 : g > 14400 ? 14400 : g;
+  const khoangMs = () => A_().giay > 0 ? A_().giay * 1000 : A_().phut * 60000;
+  function datKhoang(tong) {
+    const g = chuanGiay(tong <= 0 ? 10 : tong);
+    if (g % 60 === 0) { A_().phut = chuanPhut(g / 60); A_().giay = 0; }
+    else { A_().giay = g; A_().phut = chuanPhut(Math.round(g / 60)); }
+    luu();
   }
-  const khoangGiay = () => Math.max(10, A_().giay || 300);
-  function chuKhoang(t) { const m = Math.floor(t / 60), g = t % 60; return m === 0 ? g + ' giây' : g === 0 ? m + ' phút' : m + ' phút ' + g + ' giây'; }
-  function chonCau() {
-    const ds = cauDung();
-    if (!ds.length) return null;
-    const a = A_();
-    if (a.xao) {
-      let con = ds.filter(x => !AS.phien.has(x.id));
-      if (!con.length) { AS.phien.clear(); con = ds; }
-      const x = con[Math.floor(Math.random() * con.length)];
-      AS.phien.add(x.id);
-      return x;
+  function chuKhoang() { const s = Math.floor(khoangMs() / 1000), m = Math.floor(s / 60), x = s % 60; return m === 0 ? x + ' giây' : x === 0 ? m + ' phút' : m + ' phút ' + x + ' giây'; }
+  const chuanTieng = ma => (ma === MA_RIENG && S.chuongRieng) || TIENG.some(t => t[0] === ma) ? ma : 'chuong';
+  function tenTieng(ma) { ma = chuanTieng(ma); if (ma === MA_RIENG) return 'Chuông riêng'; const t = TIENG.find(x => x[0] === ma); return t ? t[1] : TIENG[0][1]; }
+  async function urlTieng(ma) {
+    ma = chuanTieng(ma);
+    if (ma === MA_RIENG) return await urlTep('chuong-rieng').catch(() => '') || 'assets/anhsang/chuong.wav';
+    return ma === 'chuong' ? 'assets/anhsang/chuong.wav' : 'assets/tiengbao/' + ma + '.wav';
+  }
+
+  // bốc câu (AnhSang.boc) — xáo trộn công bằng + ánh sáng cao nhất phát dày hơn
+  let dem = 0;
+  const soLan = id => { const v = SO().daPhat[id]; return v == null ? 0 : v; };
+  const luotCau = id => SO().luot[id] || 0;
+  function demNghe(id) { SO().daPhat[id] = soLan(id) + 1; SO().daPhat._vua = id; SO().luot[id] = luotCau(id) + 1; }
+  const chuaNghe = v => v.filter(c => SO().daPhat[c.id] == null);
+  function itLuotNhat(v) { let m = Infinity; v.forEach(c => { m = Math.min(m, luotCau(c.id)); }); const r = v.filter(c => luotCau(c.id) === m); return r.length ? r : v; }
+  const daNgheTrongPhien = loai => cuaPhat(loai).filter(c => SO().daPhat[c.id] != null).length;
+  function bocCongBang(chua, ds, cd, p) {
+    const con = {}; chua.forEach(c => { con[c.id] = c; });
+    let chon = null, tot = Infinity;
+    cd.forEach((l, i) => {
+      if (l === CAO && p > 0) return;
+      const v = ds[i];
+      if (!v.length) return;
+      const c = v.filter(x => { if (con[x.id]) { delete con[x.id]; return true; } return false; });
+      if (!c.length) return;
+      const k = (v.length - c.length + Math.random()) / v.length;
+      if (k < tot) { tot = k; chon = c; }
+    });
+    if (!chon) chon = chua;
+    chon = itLuotNhat(chon);
+    return chon[ngauNguyen(chon.length)];
+  }
+  const luot30 = () => 30 * 60000 / Math.max(1000, khoangMs());
+  function phanCao() { const u = A_().uuTien; if (u <= 0) return 0; const p = u / 100; return Math.min(1, Math.max(p, Math.min(0.5, 1 / luot30()))); }
+  const coCao = () => A_().cao && cuaPhat(CAO).length > 0;
+  function viTriCD(id) { const v = SO().viTri[id]; return v ? v : [0, '']; }
+  function keTheoThuTu(ds, loai) {
+    const [vt, vua] = viTriCD(loai);
+    const i = ds.findIndex(c => c.id === vua);
+    if (i >= 0) return (i + 1) % ds.length;
+    return vt >= ds.length || vt < 0 ? 0 : vt;
+  }
+  function bocCao(caoDs) {
+    if (!A_().xao) return caoDs[keTheoThuTu(caoDs, CAO)];
+    let chua = chuaNghe(caoDs);
+    if (!chua.length) { caoDs.forEach(c => delete SO().daPhat[c.id]); chua = chuaNghe(caoDs); }
+    if (chua.length > 1) chua = chua.filter(c => c.id !== SO().caoVua);
+    chua = itLuotNhat(chua);
+    return chua[ngauNguyen(chua.length)];
+  }
+  function bocCau() {
+    const cd = dsChuDe(), p = phanCao(), ds = [], thuong = [], caoDs = [];
+    cd.forEach((l, i) => { ds[i] = batChuDe(l) ? cuaPhat(l) : []; (l === CAO && p > 0 ? caoDs : thuong).push(...ds[i]); });
+    if (!thuong.length && !caoDs.length) return null;
+    if (caoDs.length && (!thuong.length || SO().noCao + p >= 1 - 1e-9)) return bocCao(caoDs);
+    if (A_().xao) {
+      const vua = SO().daPhat._vua;
+      let chua = chuaNghe(thuong);
+      if (!chua.length) { thuong.forEach(c => delete SO().daPhat[c.id]); chua = chuaNghe(thuong); }
+      if (vua && chua.length > 1) chua = chua.filter(c => c.id !== vua);
+      return bocCongBang(chua, ds, cd, p);
     }
-    const i = (a.viTri || 0) % ds.length;
-    a.viTri = i + 1; luu();
-    return ds[i];
+    let k = cd.indexOf(SO().loaiVua);
+    for (let b = 1; b <= cd.length; b++) {
+      const l = (k + b) % cd.length;
+      if (cd[l] === CAO && p > 0) continue;
+      if (ds[l].length) return ds[l][keTheoThuTu(ds[l], cd[l])];
+    }
+    return null;
   }
-  const tenCD = l => (chuDe().find(c => c.id === l) || { ten: 'Ánh sáng' }).ten;
-  function cho(ms) { return new Promise(ok => { AS.hen = setTimeout(ok, ms); }); }
-  function phatTep(a, url) {
+  function demLuotCao(c) {
+    if (c.loai === CAO) SO().caoVua = c.id;
+    const p = phanCao();
+    if (p <= 0 || !coCao()) return;
+    let n = SO().noCao + p;
+    if (c.loai === CAO) n -= 1;
+    SO().noCao = Math.max(0, Math.min(1, n));
+  }
+  function daPhat(c) {
+    dem = 0;
+    if (!c) return;
+    demNghe(c.id); demLuotCao(c);
+    if (!A_().xao) {
+      const ds = cuaPhat(c.loai);
+      let vt = ds.findIndex(x => x.id === c.id) + 1;
+      if (vt >= ds.length) vt = 0;
+      SO().viTri[c.loai] = [vt, c.id];
+      if (c.loai !== CAO || phanCao() <= 0) SO().loaiVua = c.loai;
+    }
+    luu();
+  }
+  function daNgheCau(c) { if (!c) return; demNghe(c.id); demLuotCao(c); luu(); }
+  function conTrongPhien() {
+    const rieng = phanCao() > 0;
+    return dsChuDe().reduce((n, l) => (!batChuDe(l) || (l === CAO && rieng)) ? n : n + cuaPhat(l).filter(c => SO().daPhat[c.id] == null).length, 0);
+  }
+  function demAS(ms) { if (!A_().bat || ms <= 0) return false; const moc = khoangMs(); if (dem < moc) dem += ms; return dem >= moc && soCauDung() > 0; }
+  function hoanAS() { dem = Math.max(0, Math.min(dem, khoangMs() - 15000)); }
+  const conLaiMs = () => Math.max(0, khoangMs() - dem);
+
+  /* ---------- Máy đọc ánh sáng (MayAnhSang) ---------- */
+  const AS = { doc: null, thu: false, lai: false, vua: null, luot: 0, hen: 0, tamRadio: false, dungPhat: null };
+  const auChuong = lamAudio();
+  const cho = (ms, luot) => new Promise(ok => { AS.hen = setTimeout(ok, ms); });
+  function phatTep(a, url, amLuong) {
     return new Promise(ok => {
-      let xong = false;
-      const het = () => { if (xong) return; xong = true; a.removeEventListener('ended', het); a.removeEventListener('error', het); ok(); };
-      a.addEventListener('ended', het); a.addEventListener('error', het);
+      let xong = false, nghe = 0;
+      const het = (tuNhien) => { if (xong) return; xong = true; a.removeEventListener('ended', ketThuc); a.removeEventListener('error', loi); ok({ xong: !!tuNhien, ms: nghe }); };
+      const ketThuc = () => { nghe = (a.currentTime || 0) * 1000; het(true); };
+      const loi = () => { log('Không phát được tệp: ' + url.slice(0, 80)); het(false); };
+      a.addEventListener('ended', ketThuc); a.addEventListener('error', loi);
       a.src = url;
-      a.volume = Math.max(0, Math.min(1, (S.tron.anhSang == null ? S.tron.radio : S.tron.anhSang) / 100));
+      a.volume = Math.max(0, Math.min(1, amLuong));
       const p = a.play();
-      if (p && p.catch) p.catch(e => { log('Ánh sáng không phát được: ' + e.message); het(); });
-      AS.dungPhat = () => { a.pause(); het(); };
+      if (p && p.catch) p.catch(e => { log('Không phát được: ' + e.message); het(false); });
+      AS.dungPhat = () => { nghe = (a.currentTime || 0) * 1000; a.pause(); het(false); };
     });
   }
-  function noiChu(chu) {
-    return new Promise(ok => {
-      if (!window.speechSynthesis) { ok(); return; }
-      const u = new SpeechSynthesisUtterance(chu);
-      u.lang = 'vi-VN';
-      const v = giongTheoTen(S.giong.ten);
-      if (v) u.voice = v;
-      u.rate = (S.giong.toc || 90) / 100; u.pitch = (S.giong.cao || 100) / 100;
-      u.volume = Math.max(0, Math.min(1, (S.tron.anhSang == null ? S.tron.radio : S.tron.anhSang) / 100));
-      let xong = false;
-      const het = () => { if (!xong) { xong = true; ok(); } };
-      u.onend = het; u.onerror = het;
-      speechSynthesis.cancel();
-      speechSynthesis.speak(u);
-      AS.dungPhat = () => { speechSynthesis.cancel(); het(); };
-      setTimeout(het, 8000 + chu.length * 150);
-    });
+  const amAS = () => Math.max(0, Math.min(1, (S.tron.anhSang == null ? 80 : S.tron.anhSang) / 100)) * (henG.mo == null ? 1 : henG.mo);
+  function docAS(c, thu, lai) {
+    if (THU.mo) return;
+    if (lai && AS.doc && !AS.thu) AS.nhuong = true;
+    dungLoaAS();
+    const luot = ++AS.luot;
+    AS.doc = c; AS.thu = thu; AS.lai = lai; AS.vua = c;
+    thoiNoiTts();
+    doi('anhsang'); doi('phat');
+    docLuong(c, thu, luot);
   }
-  async function docCau(x, kieu) {
-    if (!x) return 'Chưa có câu nào để đọc';
-    if (AS.doc) dungCau();
-    const a = A_(), luot = {};
-    AS.luot = luot;
-    AS.doc = { id: x.id, chu: x.chu, loai: tenCD(x.l), lai: kieu === 'lai', thu: kieu === 'thu' };
-    apAmLuong(); haNoi(true);
-    doi('anhsang');
-    if (a.chuong) {
-      const t = TIENG.find(y => y[0] === (a.tieng || 'chuong')) || TIENG[0];
-      await phatTep(auAs, 'assets/tiengbao/' + t[2] + '.wav');
-      if (AS.luot !== luot) return '';
-      await cho(2000);
-      if (AS.luot !== luot) return '';
+  async function docLuong(c, thu, luot) {
+    const a = A_();
+    const conLuot = () => AS.luot === luot;
+    let ketQua = { xong: false, ms: 0 };
+    try {
+      if (a.ha && !thu) { apAmLuong(); capAmNoi(); await cho(HA_TRUOC_MS); if (!conLuot()) return; }
+      else if (a.ha) { apAmLuong(); capAmNoi(); }
+      if (a.chuong) {
+        phatTep(auChuong, await urlTieng(a.tieng), amAS() * 0.9);
+        await cho(CHUONG_TRUOC_MS); if (!conLuot()) return;
+      }
+      ketQua = await docCauRieng(c);
+      if (!conLuot()) return;
+      await cho(GIU_SAU_MS);
+    } finally {
+      if (conLuot()) ketThucDoc(c, thu, ketQua);
     }
-    if (x.goc) await phatTep(auAs, 'assets/anhsang/' + x.id + '.m4a');
-    else if (x.ghi) {
-      let url = AS.urlGhi[x.id];
-      if (!url) { try { const b = await tepDoc('cau:' + x.id); if (b) url = AS.urlGhi[x.id] = URL.createObjectURL(b); } catch (e) { } }
-      if (url) await phatTep(auAs, url);
-    } else await noiChu(x.chu);
-    if (AS.luot !== luot) return '';
-    await cho(a.ha ? 2000 : 300);
-    if (AS.luot !== luot) return '';
-    xongCau();
-    return '';
   }
-  function xongCau() {
-    if (AS.doc) AS.vua = { id: AS.doc.id, chu: AS.doc.chu, loai: AS.doc.loai };
-    AS.doc = null; AS.luot = null;
-    apAmLuong(); haNoi(false);
+  async function docCauRieng(c) {
+    if (c.goc) return phatTep(auAs, 'assets/anhsang/' + c.id + '.m4a', amAS());
+    if (c.tep === 'idb' || ghiAm(c)) {
+      const url = await urlTep('cau:' + c.id).catch(() => '');
+      if (url) return phatTep(auAs, url, amAS());
+      return { xong: false, ms: 0 };
+    }
+    return noiTts(c.chu, c.tts || {});
+  }
+  function ketThucDoc(c, thu, kq) {
+    const xong = kq && kq.xong;
+    if (!thu) {
+      if (xong || AS.nhuong) daPhat(c);
+      else if (kq && c.ms && kq.ms >= Math.min(NGHE_DU_MS, c.ms / 2)) { daNgheCau(c); hoanAS(); }
+      else hoanAS();
+    }
+    AS.nhuong = false;
+    AS.doc = null; AS.dungPhat = null;
+    apAmLuong(); capAmNoi();
     doi('anhsang'); doi('phat');
   }
-  function dungCau() {
+  function dungLoaAS() {
     clearTimeout(AS.hen);
     if (AS.dungPhat) AS.dungPhat();
-    if (AS.doc) xongCau();
+    auChuong.pause();
+    if (window.speechSynthesis) speechSynthesis.cancel();
   }
-  function haNoi(ha) {
-    if (!NOI.g || !ctxA) return;
-    const v = ha && A_().ha ? mucNoi() * (A_().mucHa == null ? 50 : A_().mucHa) / 100 : mucNoi();
-    NOI.g.gain.setTargetAtTime(v, ctxA.currentTime, 0.3);
+  function dungCau() {
+    const tuDong = AS.doc && !AS.thu;
+    AS.luot++;
+    dungLoaAS();
+    AS.doc = null; AS.dungPhat = null;
+    if (tuDong) dem = 0;
+    apAmLuong(); capAmNoi();
+    doi('anhsang'); doi('phat');
   }
-  function demAnhSang() {
-    const a = A_();
-    if (!a.bat || AS.doc || THU.mo) return;
-    if (!(P.cur && P.tt === 2 && !P.cho && !au.paused)) return;
-    AS.dem += 1000;
-    if (AS.dem >= khoangGiay() * 1000) {
-      AS.dem = 0;
-      docCau(chonCau(), 'tu');
-    }
+  function ngheLaiCau() {
+    const c = AS.vua;
+    if (!c) return 'Chưa có câu ánh sáng nào vừa đọc';
+    const moi = theoIdCau(c.id);
+    if (!moi) return 'Câu vừa rồi đã bị xoá';
+    if (THU.mo) return 'Đang mở thư — đóng thư rồi nghe lại';
+    docAS(moi, true, true);
+    return '';
   }
-
-  /* ---------- Ghi âm lời nhắc (micro) ---------- */
-  const GL = { tt: 0, ms: 0, dai: 0, muc: 0, bao: '', quyen: true, tuChoi: false, rec: null, blob: null, url: '', nghe: false, bd: 0, hen: 0, stream: null, an: null };
-  const TOI_DA = 300000;
-  async function batGhiLoi() {
-    if (!navigator.mediaDevices || !window.MediaRecorder) { GL.bao = 'Máy này chưa cho trình duyệt ghi âm'; doi('ghiloi'); return; }
-    try {
-      if (GL.url) { URL.revokeObjectURL(GL.url); GL.url = ''; }
-      GL.blob = null;
-      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      GL.stream = st; GL.quyen = true; GL.tuChoi = false;
-      if (P.tt === 2) { GL.radioDung = true; au.pause(); }
-      const kieu = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-      const r = new MediaRecorder(st, kieu ? { mimeType: kieu } : undefined);
-      const phan = [];
-      r.ondataavailable = e => { if (e.data && e.data.size) phan.push(e.data); };
-      r.onstop = () => {
-        st.getTracks().forEach(t => t.stop());
-        GL.blob = new Blob(phan, { type: r.mimeType || kieu || 'audio/mp4' });
-        GL.dai = now() - GL.bd;
-        GL.tt = GL.blob.size ? 2 : 0;
-        clearInterval(GL.hen);
-        doi('ghiloi');
-      };
-      try {
-        const c = amCtx(), src = c.createMediaStreamSource(st), an = c.createAnalyser();
-        an.fftSize = 512; src.connect(an); GL.an = an;
-      } catch (x) { GL.an = null; }
-      GL.rec = r; GL.bd = now(); GL.tt = 1; GL.bao = '';
-      r.start(500);
-      clearInterval(GL.hen);
-      GL.hen = setInterval(() => {
-        GL.ms = now() - GL.bd;
-        if (GL.an) { const d = new Uint8Array(GL.an.fftSize); GL.an.getByteTimeDomainData(d); let m = 0; d.forEach(v => { m = Math.max(m, Math.abs(v - 128)); }); GL.muc = Math.min(1, m / 90); }
-        if (GL.ms >= TOI_DA) dungGhiLoi();
-        doi('ghiloi');
-      }, 200);
-      doi('ghiloi');
-    } catch (x) {
-      GL.tuChoi = true; GL.quyen = false; GL.bao = 'Chưa được dùng micro. Vào Cài đặt › Safari › Micro (hoặc bấm aA trên thanh địa chỉ › Cài đặt trang web) để cho phép.';
-      doi('ghiloi');
-    }
+  async function ngheTieng() {
+    if (AS.doc) return 'đang đọc câu — nghe thử sau';
+    phatTep(auChuong, await urlTieng(A_().tieng), amAS() * 0.9);
+    return '';
   }
-  function dungGhiLoi() { if (GL.rec && GL.rec.state !== 'inactive') GL.rec.stop(); }
-  function roiGhiLoi() {
-    if (GL.tt === 1) dungGhiLoi();
-    if (GL.nghe) { auAs.pause(); GL.nghe = false; }
-    if (GL.radioDung && P.cur) { GL.radioDung = false; batTat(); }
-  }
-  async function luuGhiLoi(l, chu) {
-    if (!GL.blob) return 'Chưa có bản ghi';
-    GL.tt = 3; doi('ghiloi');
-    const id = 'g' + now();
-    try {
-      await tepGhi('cau:' + id, GL.blob);
-      const d = new Date();
-      S.as.cauTu.push({ id, l, chu: (chu || '').trim() || 'Lời nhắc ghi âm · ' + gioChu(d) + ' ' + d.getDate() + '/' + (d.getMonth() + 1), ghi: true, ms: GL.dai });
-      luu();
-      GL.blob = null; GL.tt = 0; GL.bao = 'Đã lưu bản ghi vào ' + tenCD(l);
-    } catch (x) { GL.tt = 2; GL.bao = 'Không lưu được: ' + x.message; }
-    doi('ghiloi');
+  function nhipAS(d) {
+    if (!(P.cur && P.tt === DANG_PHAT && !P.cho && !au.paused)) return;
+    if (!AS.doc && demAS(d)) { const c = bocCau(); if (c) docAS(c, false, false); }
   }
 
-  /* ---------- Giọng đọc (máy đọc chữ của iPhone) ---------- */
+  /* ---------- Máy đọc chữ (GiongTts) — dùng giọng có sẵn của iPhone ---------- */
   let GIONGS = [];
   function napGiong() { if (window.speechSynthesis) GIONGS = speechSynthesis.getVoices() || []; }
   napGiong();
   if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { napGiong(); doi('giong'); };
   function giongTheoTen(ten) {
     const viet = GIONGS.filter(v => /^vi/i.test(v.lang));
-    if (ten) return GIONGS.find(v => v.name === ten) || viet[0] || null;
-    return viet[0] || null;
+    return (ten && GIONGS.find(v => v.name === ten)) || viet[0] || null;
   }
-  const VIEC = { dang: false, xong: 0, tong: 0, bao: '', hong: false };
-  function tachCau(chu) {
-    return String(chu || '').split(/\n\s*\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  }
-  function soatCau(chu) {
-    const co = new Set(tatCaCau().map(x => boDau(x.chu)));
-    let moi = 0, trung = 0, daiQua = 0; const cau = [];
-    tachCau(chu).forEach(c => {
-      if (c.length > 1200) { daiQua++; return; }
-      if (co.has(boDau(c))) { trung++; return; }
-      co.add(boDau(c)); moi++; cau.push(c);
+  let TTS_HEN = 0;
+  function noiTts(chu, o) {
+    return new Promise(ok => {
+      if (!window.speechSynthesis) { ok({ xong: false, ms: 0 }); return; }
+      const u = new SpeechSynthesisUtterance(chu);
+      u.lang = 'vi-VN';
+      const v = giongTheoTen(o.giong != null ? o.giong : S.giong.ten);
+      if (v) u.voice = v;
+      u.rate = Math.max(0.3, Math.min(2, (o.toc || S.giong.toc || 90) / 100));
+      u.pitch = Math.max(0.5, Math.min(2, (o.cao || S.giong.cao || 100) / 100));
+      u.volume = amAS();
+      const bd = now();
+      let xong = false;
+      const het = tn => { if (xong) return; xong = true; clearTimeout(TTS_HEN); ok({ xong: tn, ms: now() - bd }); };
+      u.onend = () => het(true); u.onerror = () => het(false);
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+      AS.dungPhat = () => { speechSynthesis.cancel(); het(false); };
+      clearTimeout(TTS_HEN);
+      TTS_HEN = setTimeout(() => het(true), 15000 + chu.length * 180);
     });
-    return { moi, trung, daiQua, cau };
+  }
+  function thoiNoiTts() { if (window.speechSynthesis && !AS.doc) speechSynthesis.cancel(); }
+  const VIEC = { dang: false, xong: 0, tong: 0, hong: 0, loai: 0, bao: '' };
+  const maMoi = (luc, i) => 't' + luc.toString(36) + (i < 10 ? '0' : '') + i;
+  const maGhi = luc => 'g' + luc.toString(36);
+  // lưu câu bằng máy đọc: trên iPhone câu được lưu dạng chữ, đọc bằng giọng đã chọn lúc phát
+  function luuTts(loai, chu, giong, toc, cao, nghe) {
+    const s = soatAS(chu);
+    if (!s.moi.length) return s.trung ? 'Các câu này đã có trong ánh sáng rồi' : s.daiQua ? 'Câu dài quá ' + DAI_TOI_DA + ' ký tự — chia nhỏ ra' : 'Chưa có câu nào để lưu';
+    const luc = now();
+    const tenG = giong != null ? giong : S.giong.ten;
+    const v = giongTheoTen(tenG);
+    s.moi.forEach((c, i) => {
+      const cau = { id: maMoi(luc, i), loai, chu: c, ms: Math.round(c.length * 70), luc, giong: v ? v.name : 'Giọng đọc của iPhone', tep: '',
+        tts: { giong: tenG || '', toc: toc || S.giong.toc, cao: cao || S.giong.cao } };
+      themCau(cau);
+      if (nghe && nghe.cau) nghe.cau(cau);
+    });
+    VIEC.dang = false; VIEC.xong = s.moi.length; VIEC.tong = s.moi.length; VIEC.hong = 0; VIEC.loai = loai;
+    VIEC.bao = 'Đã lưu ' + s.moi.length + ' câu vào ' + tenCD(loai) + (s.trung ? ' · bỏ ' + s.trung + ' câu trùng' : '') + (s.daiQua ? ' · ' + s.daiQua + ' câu dài quá' : '');
+    if (nghe && nghe.xong) nghe.xong(s.moi.length, 0, VIEC.bao);
+    log('Ánh sáng: lưu ' + s.moi.length + ' câu vào ' + tenCD(loai));
+    setTimeout(() => { doi('giong'); doi('anhsang'); }, 30);
+    return 'Đang đọc + lưu ' + s.moi.length + ' câu…';
   }
 
-  /* ---------- Một lá thư ---------- */
-  const THU = { mo: false, chay: false, doan: null, tong: 0, thuNenHen: 0, radioTruoc: false };
+  /* ---------- Ghi âm lời nhắc + sửa bản ghi (GhiLoi, SuaGhi) ---------- */
+  const GR_RANH = 0, GR_GHI = 1, GR_DA = 2, GR_LUU = 3;
+  const TOI_DA_MS = 5 * 60 * 1000, CHUONG_TOI_DA_MS = 15000, CHUONG_GHI_MS = 30000;
+  const GL = { tt: GR_RANH, msGhi: 0, muc: 0, bao: '', tuChoi: false, dangNghe: false, choChuong: false, docTep: false, choNote: false,
+    suaNote: '', vuaNote: '', pcm: null, n: 0, rate: 44100, catDau: 0, catCuoi: 0, rec: null, stream: null, an: null, hen: 0, bd: 0, daTamRadio: false, quyen: null };
+  const toiDaGhi = () => GL.choChuong ? CHUONG_GHI_MS : TOI_DA_MS;
+  const daiGhi = () => GL.pcm ? Math.round(GL.n * 1000 / GL.rate) : 0;
+  // xử lý âm (AnhSang.locU, catLangGhi, vaoRaMem, heSoChuan, apHeSo)
+  function locU(p, n, f) {
+    const rc = 1 / (2 * Math.PI * 70), dt = 1 / f, a = rc / (rc + dt);
+    let y = 0, xt = n > 0 ? p[0] : 0;
+    for (let i = 0; i < n; i++) { const x = p[i]; y = a * (y + x - xt); xt = x; p[i] = y; }
+  }
+  function catLangGhi(p, n, f) {
+    const k = Math.max(1, Math.floor(f / 50)), so = Math.floor(n / k);
+    if (!so) return null;
+    const rms = new Float64Array(so);
+    let to = 0;
+    for (let i = 0; i < so; i++) { let e = 0; for (let j = i * k; j < (i + 1) * k; j++) e += p[j] * p[j]; rms[i] = Math.sqrt(e / k); to = Math.max(to, rms[i]); }
+    if (to < 0.0018) return null;
+    const xep = Array.from(rms).sort((a, b) => a - b);
+    const nen = xep[Math.min(xep.length - 1, Math.floor(xep.length / 10))];
+    let ng = Math.max(nen * 2.5, to * 0.05);
+    if (ng > to * 0.3) ng = to * 0.3;
+    let dau = 0, cuoi = so - 1;
+    while (dau < so && rms[dau] < ng) dau++;
+    while (cuoi > dau && rms[cuoi] < ng) cuoi--;
+    if (dau >= so) return null;
+    return [Math.max(0, dau * k - Math.floor(f / 4)), Math.min(n, (cuoi + 1) * k + Math.floor(f * 2 / 5))];
+  }
+  function vaoRaMem(p, dau, cuoi, f, ms) {
+    const m = Math.min(Math.floor((cuoi - dau) / 2), Math.floor(f * ms / 1000));
+    for (let i = 0; i < m; i++) { const g = i / m; p[dau + i] *= g; p[cuoi - 1 - i] *= g; }
+  }
+  function heSoChuan(p, n, f) {
+    const k = Math.max(1, Math.floor(f / 20)), ng = Math.pow(10, -4.5);
+    let tong = 0, so = 0;
+    for (let i = 0; i + k <= n; i += k) { let e = 0; for (let j = i; j < i + k; j++) e += p[j] * p[j]; e /= k; if (e > ng) { tong += e * k; so += k; } }
+    if (!so) return 1;
+    let g = -19 - 10 * Math.log10(tong / so);
+    g = Math.max(-15, Math.min(15, g));
+    return Math.pow(10, g / 20);
+  }
+  function apHeSo(p, n, g) {
+    const ng = 0.89, tran = 0.977;
+    for (let i = 0; i < n; i++) {
+      let x = p[i] * g; const a = Math.abs(x);
+      if (a > ng) x = Math.sign(x) * (ng + (tran - ng) * Math.tanh((a - ng) / (tran - ng)));
+      p[i] = x;
+    }
+  }
+  function wav16(p, dau, cuoi, f) {
+    const n = cuoi - dau, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+    const s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    s(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); s(8, 'WAVE'); s(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, f, true); v.setUint32(28, f * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, p[dau + i])); v.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true); }
+    return new Blob([b], { type: 'audio/wav' });
+  }
+  async function giaiMa(blob, toiDaMs) {
+    const c = amCtx() || new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await blob.arrayBuffer();
+    const buf = await new Promise((ok, loi) => { const r = c.decodeAudioData(ab, ok, loi); if (r && r.then) r.then(ok, loi); });
+    const f = buf.sampleRate, goc = buf.length;
+    const n = Math.min(goc, Math.floor(toiDaMs * f / 1000));
+    const mau = new Float32Array(n);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mau[i] += d[i] / buf.numberOfChannels; }
+    return { mau, n, f, catBot: goc > n, goc: Math.round(goc * 1000 / f) };
+  }
+  function xuLyGhi(f, tong, rate, loiTruoc) {
+    let b = loiTruoc || '';
+    const bo0 = Math.min(tong, Math.floor(rate / 20)), bo1 = Math.min(tong - bo0, Math.floor(rate * 12 / 100));
+    const dau = bo0, cuoi = tong - bo1;
+    let ra = null, so = 0;
+    if (cuoi - dau > 0) {
+      const g = f.slice(dau, cuoi);
+      locU(g, g.length, rate);
+      const cat = catLangGhi(g, g.length, rate);
+      if (!cat) b = (b ? b + ' · ' : '') + 'Không nghe thấy tiếng nói — nói gần micro hơn rồi ghi lại';
+      else if (cat[1] - cat[0] < rate * 2 / 5) b = (b ? b + ' · ' : '') + 'Bản ghi ngắn quá — ghi lại, nói dài hơn chút';
+      else { so = cat[1] - cat[0]; ra = g.slice(cat[0], cat[1]); vaoRaMem(ra, 0, so, rate, 15); }
+    } else if (!b) b = 'Chưa ghi được gì';
+    GL.pcm = ra; GL.n = so; GL.rate = rate; GL.catDau = 0; GL.catCuoi = so;
+    GL.tt = ra ? GR_DA : GR_RANH; GL.bao = b;
+    log('Ghi âm lời nhắc: thô ' + gio(tong * 1000 / rate) + (ra ? ' → giữ ' + gio(so * 1000 / rate) : ' → bỏ') + (b ? ' (' + b + ')' : ''));
+    doi('ghiloi');
+  }
+  function radioTam() { if (dangChay()) { tamDung(); GL.daTamRadio = true; } }
+  async function batGhi() {
+    if (GL.tt === GR_GHI) return 'Đang ghi âm';
+    if (GL.tt === GR_LUU) return 'Đang lưu bản vừa ghi — chờ chút';
+    if (!navigator.mediaDevices || !window.MediaRecorder) { GL.bao = 'Máy này chưa cho trình duyệt ghi âm'; doi('ghiloi'); return GL.bao; }
+    thoiNgheGhi();
+    GL.pcm = null; GL.n = 0; GL.tt = GR_GHI; GL.msGhi = 0; GL.muc = 0; GL.bao = ''; GL.tuChoi = false;
+    radioTam(); dungCau(); thoiNoiTts();
+    doi('ghiloi');
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+      GL.stream = st; GL.quyen = true;
+      const kieu = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      const r = new MediaRecorder(st, kieu ? { mimeType: kieu } : undefined);
+      const phan = [];
+      r.ondataavailable = e => { if (e.data && e.data.size) phan.push(e.data); };
+      r.onstop = async () => {
+        st.getTracks().forEach(t => t.stop());
+        clearInterval(GL.hen);
+        GL.tt = GR_LUU; doi('ghiloi');
+        try {
+          const d = await giaiMa(new Blob(phan, { type: r.mimeType || kieu || 'audio/mp4' }), toiDaGhi() + 2000);
+          xuLyGhi(d.mau, d.n, d.f, '');
+        } catch (x) { GL.tt = GR_RANH; GL.bao = 'Không đọc được bản ghi: ' + x.message; log(GL.bao); doi('ghiloi'); }
+      };
+      try { const c = amCtx(), src = c.createMediaStreamSource(st), an = c.createAnalyser(); an.fftSize = 1024; src.connect(an); GL.an = an; } catch (x) { GL.an = null; }
+      GL.rec = r; GL.bd = now();
+      r.start(500);
+      clearInterval(GL.hen);
+      GL.hen = setInterval(() => {
+        GL.msGhi = now() - GL.bd;
+        if (GL.an) { const d = new Float32Array(GL.an.fftSize); GL.an.getFloatTimeDomainData(d); let m = 0; d.forEach(v => { m = Math.max(m, Math.abs(v)); }); GL.muc = Math.min(1, Math.sqrt(m)); }
+        if (GL.msGhi >= toiDaGhi()) dungGhiLoi();
+        doi('ghiloi');
+      }, 100);
+      return GL.daTamRadio ? 'Đang ghi âm — radio tạm dừng' : 'Đang ghi âm';
+    } catch (x) {
+      GL.tt = GR_RANH; GL.tuChoi = true; GL.quyen = false;
+      GL.bao = 'Chưa được dùng micro — vào Cài đặt › Safari › Micro (hoặc bấm aA trên thanh địa chỉ › Cài đặt trang web) để cho phép';
+      log('Micro: ' + x.message);
+      doi('ghiloi');
+      return '';
+    }
+  }
+  function dungGhiLoi() { if (GL.rec && GL.rec.state !== 'inactive') GL.rec.stop(); }
+  function vungChon() {
+    if (GL.catDau > 0 || GL.catCuoi < GL.n) { const p = GL.pcm.slice(GL.catDau, GL.catCuoi); vaoRaMem(p, 0, p.length, GL.rate, 10); return p; }
+    return GL.pcm.slice(0, GL.n);
+  }
+  let urlNgheGhi = '';
+  function ngheLaiGhi() {
+    if (GL.tt !== GR_DA || !GL.pcm) return 'Chưa có bản ghi để nghe';
+    thoiNgheGhi();
+    const p = vungChon();
+    apHeSo(p, p.length, heSoChuan(p, p.length, GL.rate));
+    if (urlNgheGhi) URL.revokeObjectURL(urlNgheGhi);
+    urlNgheGhi = URL.createObjectURL(wav16(p, 0, p.length, GL.rate));
+    dungCau();
+    GL.dangNghe = true;
+    phatTep(auAs, urlNgheGhi, amAS() || 0.9).then(() => { GL.dangNghe = false; doi('ghiloi'); });
+    doi('ghiloi');
+    return '';
+  }
+  function thoiNgheGhi() { if (GL.dangNghe) { auAs.pause(); GL.dangNghe = false; doi('ghiloi'); } }
+  function luuGhiLoi(loai, chu) {
+    if (GL.tt === GR_LUU) return 'Đang lưu bản vừa ghi — chờ chút';
+    if (GL.tt !== GR_DA || !GL.pcm) return 'Chưa có bản ghi để lưu';
+    if (GL.choChuong && (GL.catCuoi - GL.catDau) * 1000 / GL.rate > CHUONG_TOI_DA_MS) return 'Chuông dài tối đa ' + CHUONG_TOI_DA_MS / 1000 + ' giây — kéo mép cho ngắn lại';
+    thoiNgheGhi();
+    const p = vungChon(), len = p.length;
+    GL.tt = GR_LUU; GL.bao = '';
+    const note = GL.choNote, chuong = GL.choChuong;
+    doi('ghiloi');
+    (async () => {
+      let kq;
+      try { kq = note ? await luuGhiNote(p, len) : chuong ? await luuChuong(p, len) : await luuNgam(p, len, loai, chu); }
+      catch (x) { kq = 'Không lưu được bản ghi: ' + x.message; }
+      if (kq.startsWith('Đã lưu')) { GL.pcm = null; GL.n = 0; GL.tt = GR_RANH; } else GL.tt = GL.pcm ? GR_DA : GR_RANH;
+      GL.bao = kq;
+      doi('ghiloi'); doi('anhsang');
+    })();
+    return '';
+  }
+  async function luuNgam(p, len, loai, chu) {
+    if (!coChuDe(loai)) return 'Chủ đề này không còn — chọn chủ đề khác';
+    const luc = now();
+    let id = maGhi(luc), l2 = luc;
+    while (theoIdCau(id)) id = maGhi(++l2);
+    let t = String(chu || '').trim();
+    if (t.length > DAI_TOI_DA) t = t.slice(0, DAI_TOI_DA);
+    apHeSo(p, len, heSoChuan(p, len, GL.rate));
+    await tepGhi('cau:' + id, wav16(p, 0, len, GL.rate));
+    themCau({ id, loai, chu: t || 'Lời nhắc ghi âm · ' + ngayGio(luc), luc, ms: Math.round(len * 1000 / GL.rate), giong: 'Ghi âm', tep: 'idb' });
+    log('Ghi âm lời nhắc: lưu ' + id + ' (' + gio(len * 1000 / GL.rate) + ') vào ' + tenCD(loai));
+    return 'Đã lưu bản ghi vào ' + tenCD(loai);
+  }
+  async function luuChuong(p, len) {
+    vaoRaMem(p, 0, len, GL.rate, 12);
+    apHeSo(p, len, heSoChuan(p, len, GL.rate));
+    quenUrl('chuong-rieng');
+    await tepGhi('chuong-rieng', wav16(p, 0, len, GL.rate));
+    S.chuongRieng = { ms: Math.round(len * 1000 / GL.rate) };
+    A_().tieng = MA_RIENG; A_().chuong = true; luu();
+    log('Chuông riêng: lưu ' + gio(len * 1000 / GL.rate));
+    return 'Đã lưu chuông riêng — reo trước mỗi câu ánh sáng';
+  }
+  async function luuGhiNote(p, len) {
+    const sua = GL.suaNote || '';
+    const ma = sua && /\.wav$/.test(sua) ? sua : 'a' + now().toString(36) + '.wav';
+    apHeSo(p, len, heSoChuan(p, len, GL.rate));
+    quenUrl('note:' + ma);
+    await tepGhi('note:' + ma, wav16(p, 0, len, GL.rate));
+    const ms = Math.round(len * 1000 / GL.rate);
+    GL.vuaNote = ma + '|' + ms + '|' + sua;
+    log('Ghi âm trong note: lưu ' + ma + ' (' + gio(ms) + ')' + (sua ? ' — cắt lại ' + sua : ''));
+    return 'Đã lưu bản ghi vào note';
+  }
+  function songGhi(cot) {
+    if (!GL.pcm || GL.tt !== GR_DA) return '{}';
+    cot = Math.max(20, Math.min(400, cot | 0));
+    const s = [];
+    for (let c = 0; c < cot; c++) {
+      const tu = Math.floor(GL.n * c / cot), den = Math.floor(GL.n * (c + 1) / cot);
+      let d = 0; for (let i = tu; i < den; i++) { const v = Math.abs(GL.pcm[i]); if (v > d) d = v; }
+      s.push(Math.round(Math.min(1, Math.sqrt(d)) * 100));
+    }
+    return JS({ ms: Math.round(GL.n * 1000 / GL.rate), dau: Math.round(GL.catDau * 1000 / GL.rate), cuoi: Math.round(GL.catCuoi * 1000 / GL.rate), s });
+  }
+  function datCat(dauMs, cuoiMs) {
+    if (!GL.pcm || GL.tt !== GR_DA) return;
+    const a = Math.max(0, Math.min(GL.n, Math.round(dauMs * GL.rate / 1000))), b = Math.max(0, Math.min(GL.n, Math.round(cuoiMs * GL.rate / 1000)));
+    if (b - a < GL.rate * 3 / 10) return;
+    thoiNgheGhi();
+    GL.catDau = a; GL.catCuoi = b;
+    doi('ghiloi');
+  }
+  const chonMs = () => GL.pcm ? Math.round((GL.catCuoi - GL.catDau) * 1000 / GL.rate) : 0;
+  function datCho(chuong) { if (GL.tt === GR_GHI || GL.tt === GR_LUU) return; GL.choChuong = !!chuong; GL.choNote = false; GL.suaNote = ''; }
+  function datChoNote() { if (GL.tt === GR_GHI || GL.tt === GR_LUU) return; GL.choNote = true; GL.choChuong = false; GL.suaNote = ''; }
+  async function napBlob(blob, sauLoi) {
+    if (GL.tt === GR_GHI || GL.tt === GR_LUU) return;
+    thoiNgheGhi();
+    GL.tt = GR_LUU; GL.docTep = true; GL.bao = '';
+    doi('ghiloi');
+    let b = '';
+    try {
+      const toiDa = toiDaGhi();
+      const d = await giaiMa(blob, toiDa);
+      if (d.n < d.f * 3 / 10) b = 'Tệp này ngắn quá hoặc không có tiếng';
+      else {
+        const cat = catLangGhi(d.mau, d.n, d.f);
+        let a = cat ? cat[0] : 0, z = cat ? cat[1] : d.n;
+        if (z - a < d.f * 3 / 10) { a = 0; z = d.n; }
+        const ra = d.mau.slice(a, z);
+        vaoRaMem(ra, 0, ra.length, d.f, 10);
+        GL.pcm = ra; GL.n = ra.length; GL.rate = d.f; GL.catDau = 0; GL.catCuoi = ra.length;
+        if (d.catBot) b = 'Tệp dài ' + gio(d.goc) + ' — chỉ lấy ' + gio(toiDa) + ' đầu, kéo mép để chọn đoạn';
+      }
+    } catch (x) { b = (sauLoi || 'Không đọc được tệp') + ': ' + x.message; log(b); }
+    GL.docTep = false;
+    GL.tt = GL.pcm ? GR_DA : GR_RANH;
+    GL.bao = b;
+    doi('ghiloi');
+  }
+  function ghiChonTep() {
+    chonTep('audio/*,.m4a,.mp3,.wav,.aac').then(f => { if (f) napBlob(f); });
+  }
+  async function moGhiNote(ma) {
+    if (GL.tt === GR_GHI || GL.tt === GR_LUU) return 'Đang bận — chờ chút';
+    const b = await tepDoc('note:' + ma).catch(() => null);
+    if (!b) return 'Không thấy tệp ghi âm này';
+    GL.choNote = true; GL.choChuong = false; GL.suaNote = ma; GL.pcm = null; GL.n = 0; GL.tt = GR_RANH;
+    napBlob(b);
+    return '';
+  }
+  async function moChuong() {
+    const b = await tepDoc('chuong-rieng').catch(() => null);
+    if (!b) return 'Chưa có chuông riêng';
+    if (GL.tt === GR_GHI || GL.tt === GR_LUU) return 'Đang bận — chờ chút';
+    GL.choChuong = true;
+    try {
+      const d = await giaiMa(b, CHUONG_GHI_MS);
+      GL.pcm = d.mau; GL.n = d.n; GL.rate = d.f; GL.catDau = 0; GL.catCuoi = d.n; GL.tt = GR_DA; GL.bao = '';
+    } catch (x) { return 'Tệp chuông lạ — ghi hay chọn tệp lại'; }
+    doi('ghiloi');
+    return '';
+  }
+  function boGhi() { if (GL.tt === GR_LUU) return; thoiNgheGhi(); if (GL.tt === GR_DA) GL.tt = GR_RANH; GL.pcm = null; GL.n = 0; GL.bao = ''; doi('ghiloi'); }
+  function roiGhi() {
+    dungGhiLoi(); thoiNgheGhi();
+    if (GL.daTamRadio) { GL.daTamRadio = false; if (!dangChay() && P.cur) tiepTuc(); }
+  }
+
+  /* ---------- Sổ ghi chú khi nghe (GhiChu) ---------- */
+  function ghiChuMoi() {
+    const m = { id: now(), luc: now(), chu: '', trucTiep: false, dai: -1, kenhId: '', tenKenh: '', dangPhat: '', uniq: '', showId: 0, tenShow: '', tieuDe: '', url: '', viTri: -1 };
+    const c = P.cur;
+    if (c && c.k) { m.trucTiep = true; m.dai = c.k.dai; m.kenhId = c.k.id; m.tenKenh = c.k.ten; if (laTG(c.k)) m.url = c.k.urls[0]; }
+    else if (c && c.t) { m.uniq = c.t.u; m.tieuDe = c.t.t; m.url = c.t.a || ''; m.viTri = Math.max(0, viTriMs()); m.dai = c.c.dai; m.showId = c.c.id; m.tenShow = c.c.ten; m.tap = { u: c.t.u, t: c.t.t, a: c.t.a, q: c.t.q, ngay: c.t.ngay, giay: c.t.giay }; }
+    return m;
+  }
+  const gcNguon = m => m.nguonCu ? m.nguonCu : m.trucTiep ? 'Trực tiếp ' + m.tenKenh + (m.dangPhat ? ' · ' + m.dangPhat : '')
+    : [m.tenShow, m.viTri >= 0 ? gio(m.viTri) : ''].filter(Boolean).join(' · ') + (m.tieuDe ? ' — ' + m.tieuDe : '');
+  const gcNgay = m => ngayDu(m.id);
+  const gcNgheLaiDuoc = m => !m.trucTiep && !!m.uniq && m.viTri >= 0;
+  const gcKenh = m => kenhTheoId(m.kenhId) || (m.url && m.trucTiep ? { dai: DAI_TG, id: m.kenhId || m.url, ten: m.tenKenh, moTa: '', urls: [m.url] } : null);
+  function gcJson(m) {
+    return { id: String(m.id), chu: m.chu, nguon: m.trucTiep || m.uniq ? gcNguon(m) : '', ngay: gcNgay(m),
+      nghe: gcNgheLaiDuoc(m) ? 'lai' : m.trucTiep && gcKenh(m) ? 'kenh' : '',
+      huy: m.trucTiep ? 'LIVE' : m.dai >= 0 && m.dai < HUY_DAI.length ? HUY_DAI[m.dai] : 'GHI', mau: m.dai >= 0 ? mauDai(m.dai) : '#C2185B' };
+  }
+  function ngheMuc(m) {
+    if (m.trucTiep) { const k = gcKenh(m); if (!k) return 'Không thấy kênh này nữa'; moKenh(k); return ''; }
+    if (!gcNgheLaiDuoc(m)) return 'Ghi chú này không gắn với tập nào';
+    const c = SHOW_MAP[m.showId] || { dai: m.dai, id: m.showId, ten: m.tenShow, kenh: '', trang: '', nguon: '' };
+    if (!SHOW_MAP[m.showId]) SHOW_MAP[m.showId] = c;
+    const t = ganTap(c, m.tap || { u: m.uniq, t: m.tieuDe, a: m.url });
+    moTap(c, t, Math.max(0, m.viTri - 5000));
+    return '';
+  }
+
+  /* ---------- Note thần kỳ (NoteThanKy) ---------- */
+  const N_KHONG = -1, N_CHUA_HOI = -2, TEN_GHI_CU = 'Ghi chú khi nghe';
+  const NS = () => S.note;
+  const noteTheoId = id => NS().ds.find(n => n.id === +id) || null;
+  const chuanTenNote = t => { const s = String(t || '').replace(/[\r\n]/g, ' ').trim(); return s.length > 80 ? s.slice(0, 80) : s; };
+  function noteDau(n) { for (const l of n.chu.split('\n')) { const t = l.trim(); if (t) return t.length > 120 ? t.slice(0, 120) + '…' : t; } return ''; }
+  const cauCon = d => d.id && theoIdCau(d.id);
+  const noteSoCau = n => n.cau.filter(cauCon).length + n.doan.filter(cauCon).length;
+  function noteGanNhat() {
+    const g = NS().ganNhat;
+    if (noteTheoId(g)) return g;
+    let tot = 0, sua = -1;
+    NS().ds.forEach(n => { if (n.sua > sua) { sua = n.sua; tot = n.id; } });
+    return tot;
+  }
+  function noteTao(ten) {
+    let id = now();
+    NS().ds.forEach(x => { if (x.id >= id) id = x.id + 1; });
+    NS().ds.push({ id, luc: id, sua: id, ten: chuanTenNote(ten), chu: '', html: '', as: N_CHUA_HOI, giong: S.giong.ten, toc: S.giong.toc, cao: S.giong.cao, cau: [], doan: [], bao: '' });
+    NS().ganNhat = id; luu();
+    return id;
+  }
+  function noteSua(id, ten, chu, html) {
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    const t = chuanTenNote(ten), c = String(chu == null ? '' : chu).replace(/\r\n?/g, '\n');
+    const h = html == null ? n.html : html.length > 2 * 1024 * 1024 ? n.html : html;
+    if (t === n.ten && c === n.chu && h === n.html) { NS().ganNhat = +id; return '1'; }
+    const chiCatDang = !n.html && t === n.ten && c === n.chu;
+    n.ten = t; n.chu = c; n.html = h;
+    if (!chiCatDang) n.sua = now();
+    NS().ganNhat = +id; luu();
+    return '1';
+  }
+  function cacDong(chu) {
+    const thay = new Set(), r = [];
+    String(chu || '').replace(/[\u2028\u2029]/g, '\n').split('\n').forEach(l => {
+      const t = l.replace(/ /g, ' ').trim(), k = chuan(t);
+      if (!k || thay.has(k)) return;
+      thay.add(k); r.push(t);
+    });
+    return r;
+  }
+  function xoaCauNote(id) {
+    if (!theoIdCau(id)) return;
+    if (AS.doc && AS.doc.id === id) dungCau();
+    xoaCauAS(id);
+  }
+  function noteDatAs(id, moi, giuCau) {
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    if (moi >= 0 && !coChuDe(moi)) return 'Chủ đề này không còn';
+    const cu = n.as;
+    n.as = moi < 0 ? N_KHONG : moi;
+    let kq;
+    if (moi < 0) {
+      if (!giuCau) n.cau.forEach(d => { if (d.cua && d.id) xoaCauNote(d.id); });
+      n.cau = [];
+      kq = cu >= 0 ? (giuCau ? 'Note thôi làm ánh sáng · câu đã làm vẫn giữ' : 'Note thôi làm ánh sáng · đã bỏ các câu của note')
+        : 'Note này không làm ánh sáng · bôi chọn chữ để làm từng đoạn';
+    } else kq = 'Mỗi dòng trong note là một câu ánh sáng · ' + tenCD(moi);
+    n.bao = ''; luu();
+    if (moi >= 0) dongBoNote(n.id);
+    return kq;
+  }
+  function noteDatGiong(id, giong, toc, cao) {
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    n.giong = giong || ''; n.toc = Math.max(50, Math.min(200, toc | 0)); n.cao = Math.max(50, Math.min(200, cao | 0));
+    luu(); return '1';
+  }
+  function noteDocLai(id) {
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    if (n.as < 0) return 'Note này chưa làm ánh sáng';
+    n.cau.forEach(d => { if (d.cua && d.id) xoaCauNote(d.id); });
+    n.cau = []; luu();
+    dongBoNote(n.id);
+    return 'Đang đọc lại cả note bằng giọng mới…';
+  }
+  function noteXoa(id, xoaCau) {
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    let so = 0;
+    if (xoaCau) [...n.cau, ...n.doan].forEach(d => { if (d.cua && d.id && theoIdCau(d.id)) { xoaCauNote(d.id); so++; } });
+    tepTrongNote(n.html).forEach(ma => noteXoaTep(ma));
+    NS().ds = NS().ds.filter(x => x !== n);
+    if (NS().ganNhat === n.id) NS().ganNhat = 0;
+    luu();
+    return xoaCau && so ? 'Đã xoá note và ' + so + ' câu ánh sáng của note' : 'Đã xoá note';
+  }
+  const MA_GHI_N = /^a[0-9a-z]{4,24}\.(m4a|wav)$/, MA_ANH_N = /^h[0-9a-z]{4,24}\.jpg$/;
+  const maHopNote = ma => MA_GHI_N.test(ma || '') || MA_ANH_N.test(ma || '');
+  function tepTrongNote(html) { const r = []; String(html || '').replace(/data-(?:ghi|anh)="([0-9a-z.]{6,40})"/g, (_, m) => { if (maHopNote(m) && r.indexOf(m) < 0) r.push(m); }); return r; }
+  function noteXoaTep(ma) { if (!maHopNote(ma)) return; quenUrl('note:' + ma); tepXoa('note:' + ma); }
+  // đồng bộ dòng note → câu ánh sáng (dongBoMot): trên iPhone câu lưu dạng chữ, đọc bằng giọng của note
+  function dongBoNote(id) {
+    const n = noteTheoId(id);
+    if (!n || n.as < 0) return;
+    if (!coChuDe(n.as)) { n.bao = 'Chủ đề ánh sáng của note không còn — chọn lại chủ đề'; doi('note'); return; }
+    const loai = n.as, dong = cacDong(n.chu), khoa = new Set(dong.map(chuan));
+    for (let i = n.cau.length - 1; i >= 0; i--) {
+      const d = n.cau[i];
+      if (!khoa.has(d.k)) { if (d.cua && d.id) xoaCauNote(d.id); n.cau.splice(i, 1); }
+      else if (d.cua && d.id) { const c = theoIdCau(d.id); if (c && c.loai !== loai) doiLoaiCau(d.id, loai); }
+    }
+    const daCo = new Set(n.cau.map(d => d.k));
+    let daiQua = 0;
+    const moi = [];
+    dong.forEach(d => {
+      const k = chuan(d);
+      if (daCo.has(k)) return;
+      if (d.length > DAI_TOI_DA) { daiQua++; return; }
+      const tr = trungCau(d);
+      if (tr) { n.cau.push({ k, c: d, id: tr, cua: false, l: 0 }); daCo.add(k); return; }
+      moi.push(d); daCo.add(k);
+    });
+    if (moi.length) {
+      luuTts(loai, moi.join('\n\n'), n.giong, n.toc, n.cao, { cau: c => n.cau.push({ k: chuan(c.chu), c: c.chu, id: c.id, cua: true, l: c.loai }) });
+    }
+    n.bao = daiQua ? daiQua + ' dòng dài quá ' + DAI_TOI_DA + ' ký tự — chia nhỏ ra mới thành ánh sáng được' : '';
+    luu(); doi('note');
+  }
+  function noteLamDoan(id, chu, loai) {
+    const c = String(chu || '').trim();
+    if (!chuan(c)) return 'Chưa chọn chữ nào';
+    if (c.length > DAI_TOI_DA) return 'Đoạn dài quá ' + DAI_TOI_DA + ' ký tự — chọn ngắn lại';
+    if (!coChuDe(loai)) return 'Chủ đề này không còn';
+    if (trungCau(c)) return 'Đoạn này đã có trong ánh sáng rồi';
+    const n = noteTheoId(id);
+    if (!n) return 'Không thấy note';
+    const mot = c.replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, '\n').replace(/\n(?:[ \t ]*\n)+/g, '\n');
+    const luc = now();
+    const cau = { id: maMoi(luc, 0), loai, chu: mot, ms: Math.round(mot.length * 70), luc, giong: (giongTheoTen(n.giong) || {}).name || 'Giọng đọc của iPhone', tep: '', tts: { giong: n.giong, toc: n.toc, cao: n.cao } };
+    themCau(cau);
+    n.doan.push({ k: chuan(mot), c: mot, id: cau.id, cua: true, l: loai });
+    n.bao = 'Đã thêm đoạn vào ' + tenCD(loai);
+    luu(); setTimeout(() => doi('note'), 30);
+    return 'Đang biến đoạn này thành ánh sáng · ' + tenCD(loai);
+  }
+  function noteChuyenGhiChuCu() {
+    const moi = S.ghiChu.slice().reverse().filter(m => S.daChuyen.indexOf(m.id) < 0);
+    if (!moi.length) return 'Ghi chú cũ đã chuyển hết rồi';
+    let dich = NS().ds.find(n => n.ten === TEN_GHI_CU);
+    if (!dich) { dich = noteTheoId(noteTao(TEN_GHI_CU)); dich.as = N_KHONG; }
+    const b = [dich.chu.trim()].filter(Boolean);
+    moi.forEach(m => { const ng = m.trucTiep || m.uniq || m.nguonCu ? gcNguon(m) : ''; b.push(gcNgay(m) + (ng ? ' · ' + ng : '') + '\n' + m.chu.trim()); S.daChuyen.push(m.id); });
+    dich.chu = b.join('\n\n'); dich.sua = now(); NS().ganNhat = dich.id;
+    luu();
+    return 'Đã chuyển ' + moi.length + ' ghi chú vào note “' + TEN_GHI_CU + '” · sổ ghi chú cũ vẫn còn nguyên';
+  }
+  const soGhiChuChuaChuyen = () => S.ghiChu.filter(m => S.daChuyen.indexOf(m.id) < 0).length;
+  // ảnh trong note: thu nhỏ còn cạnh dài 1600px, lưu JPEG trong máy
+  function chonAnhNote() {
+    chonTep('image/*').then(async f => {
+      if (!f) { try { RB.anhNote('-'); } catch (x) { } return; }
+      try {
+        const bm = await (window.createImageBitmap ? createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(f)) : null);
+        let w, h, ve;
+        if (bm) { w = bm.width; h = bm.height; ve = c => c.drawImage(bm, 0, 0, c.canvas.width, c.canvas.height); }
+        else {
+          const img = new Image(); const u = URL.createObjectURL(f);
+          await new Promise((ok, loi) => { img.onload = ok; img.onerror = loi; img.src = u; });
+          w = img.naturalWidth; h = img.naturalHeight; ve = c => c.drawImage(img, 0, 0, c.canvas.width, c.canvas.height);
+        }
+        const k = Math.min(1, 1600 / Math.max(w, h));
+        const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        ve(cv.getContext('2d'));
+        const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
+        const ma = 'h' + now().toString(36) + '.jpg';
+        await tepGhi('note:' + ma, blob);
+        RB.anhNote(ma + '|' + cv.width + '|' + cv.height);
+      } catch (x) { log('Chèn ảnh vào note hỏng: ' + x.message); try { RB.anhNote(''); } catch (y) { } }
+    });
+  }
+  const NOTE_NGHE = { ma: '', radioDung: false };
+  function ngheGhiNote(ma) {
+    thoiNgheNote();
+    if (!MA_GHI_N.test(ma || '')) return 'Không thấy tệp ghi âm này';
+    urlTep('note:' + ma).then(url => {
+      if (!url) { bao('Không thấy tệp ghi âm này'); return; }
+      if (dangChay()) { tamDung(); NOTE_NGHE.radioDung = true; }
+      NOTE_NGHE.ma = ma;
+      phatTep(auNote, url, 1).then(() => { if (NOTE_NGHE.ma === ma) thoiNgheNote(); doi('note'); });
+      doi('note');
+    }).catch(() => bao('Không phát được bản ghi này'));
+    NOTE_NGHE.ma = ma;
+    return '';
+  }
+  function thoiNgheNote() {
+    if (NOTE_NGHE.ma) { auNote.pause(); NOTE_NGHE.ma = ''; }
+    if (NOTE_NGHE.radioDung) { NOTE_NGHE.radioDung = false; if (!dangChay() && P.cur) tiepTuc(); }
+  }
+  async function ghiNoteThanhAs(noteId, ma, cd) {
+    const b = await tepDoc('note:' + ma).catch(() => null);
+    if (!b) return { bao: 'Không thấy tệp ghi âm này', id: '' };
+    if (!coChuDe(cd)) return { bao: 'Chủ đề này không còn — chọn chủ đề khác', id: '' };
+    const n = noteTheoId(noteId);
+    let luc = now(), id = maGhi(luc);
+    while (theoIdCau(id)) id = maGhi(++luc);
+    await tepGhi('cau:' + id, b);
+    let ms = 0;
+    try { const d = await giaiMa(b, TOI_DA_MS); ms = Math.round(d.n * 1000 / d.f); } catch (x) { }
+    const ten = n ? n.ten : '';
+    themCau({ id, loai: cd, chu: ten ? 'Ghi âm trong note “' + ten + '”' : 'Ghi âm trong note · ' + ngayGio(luc), luc, ms, giong: 'Ghi âm', tep: 'idb' });
+    return { bao: 'Đã thành câu ánh sáng trong ' + tenCD(cd), id };
+  }
+  function mocDangNghe() {
+    const m = ghiChuMoi();
+    if (!m.trucTiep && !gcNgheLaiDuoc(m)) return JS({ bao: 'Chưa nghe gì — mở một kênh rồi chèn mốc' });
+    m.chu = '.';
+    let tenK = m.tenKenh;
+    const k = P.cur && P.cur.k;
+    if (k && !laTG(k) && k.moTa && k.moTa.length <= 32) tenK = k.moTa;
+    const nhan = m.trucTiep ? tenK + ' · ' + gioChu(new Date()) : gio(Math.max(0, m.viTri)) + ' — ' + (m.tieuDe || m.tenShow);
+    return JS({ nhan, d: JS({ k: 'g', d: JS(m) }) });
+  }
+  function ngheMoc(chuoi) {
+    try {
+      const o = JSON.parse(chuoi);
+      if (o.k !== 'g') return 'Mốc này không mở được trên iPhone';
+      const m = JSON.parse(o.d);
+      return m ? ngheMuc(m) : 'Mốc này không mở được';
+    } catch (x) { return 'Không mở được: ' + x.message; }
+  }
+
+  /* ---------- Cạn ráo chữa lành (CanRao) ---------- */
+  const CR = () => S.canRao;
+  const crTheoId = id => CR().ds.find(x => x.id === id) || null;
+  function crDs() {
+    const so = CR(), sap = so.ds.slice().sort((p, q) => q.sua - p.sua);
+    let tong = so.daXoa.chu, ms = so.daXoa.ms, xong = so.daXoa.xong, kyLuc = so.daXoa.kyLuc;
+    const ds = sap.map(x => {
+      tong += x.goTay | 0; ms += x.phut || 0; if (x.xong) xong++; kyLuc = Math.max(kyLuc, x.goTay | 0);
+      let c = String(x.chu || '').trim(); const xd = c.indexOf('\n'); if (xd >= 0) c = c.slice(0, xd);
+      return { id: x.id, tao: x.tao, sua: x.sua, mucTieu: x.mucTieu, goTay: x.goTay, xong: !!x.xong, phut: x.phut || 0, dau: c.length > 90 ? c.slice(0, 90) + '…' : c };
+    });
+    return { ds, tongChu: tong, tongMs: ms, soCanRao: xong, soNgay: so.ngay.length, kyLuc, napDuoc: true, mucTieuCuoi: so.mucTieuCuoi };
+  }
+  function crTao(muc) {
+    const nay = now(), id = nay.toString(36) + ngauNguyen(1296).toString(36);
+    const x = { id, tao: nay, sua: nay, mucTieu: Math.max(0, Math.min(100000, muc | 0)), goTay: 0, dan: 0, chu: '', phut: 0, xong: false };
+    CR().ds.push(x); CR().mucTieuCuoi = x.mucTieu; luu();
+    return id;
+  }
+  function crLuu(id, chu, goTay, dan, phut, mucTieu, xong, ngay) {
+    const x = crTheoId(id);
+    if (!x) return 'Không thấy bài này';
+    chu = chu == null ? '' : String(chu);
+    if (chu.length > 400000) return 'Bài dài quá (hơn 400 nghìn ký tự)';
+    const doiCo = chu !== x.chu || goTay !== x.goTay || !!xong !== !!x.xong || mucTieu !== x.mucTieu;
+    if (goTay > x.goTay && /^\d{4}-\d{2}-\d{2}$/.test(ngay || '') && CR().ngay.indexOf(ngay) < 0) CR().ngay.push(ngay);
+    x.chu = chu; x.goTay = Math.max(0, goTay | 0); x.dan = Math.max(0, dan | 0); x.phut = Math.max(x.phut || 0, phut || 0);
+    x.mucTieu = Math.max(0, Math.min(100000, mucTieu | 0));
+    if (xong && !x.xong) x.lucXong = now();
+    x.xong = !!(xong || x.xong);
+    if (doiCo) x.sua = now();
+    luu();
+    return '';
+  }
+  function crXoa(id) {
+    const x = crTheoId(id);
+    if (!x) return;
+    const d = CR().daXoa;
+    d.chu += x.goTay | 0; d.ms += x.phut || 0; if (x.xong) d.xong++; d.kyLuc = Math.max(d.kyLuc, x.goTay | 0);
+    CR().ds = CR().ds.filter(y => y !== x); luu();
+  }
+  function crKhoang(tu, den) { return JS(CR().ds.filter(x => x.tao >= tu && x.tao < den).sort((p, q) => p.tao - q.tao)); }
+  function crAnhSang(chu, cd) {
+    const c = String(chu || '').trim();
+    if (!chuan(c)) return 'Chưa chọn chữ nào';
+    if (c.length > DAI_TOI_DA) return 'Đoạn dài quá ' + DAI_TOI_DA + ' ký tự — chọn ngắn lại';
+    if (!coChuDe(cd)) return 'Chủ đề này không còn';
+    if (trungCau(c)) return 'Đoạn này đã có trong ánh sáng rồi';
+    setTimeout(() => bao(luuTts(coChuDe(cd) ? cd : TAM, c).replace(/^Đang đọc \+ lưu.*$/, 'Đã thêm đoạn vào ' + tenCD(cd))), 50);
+    return 'Đang biến đoạn này thành ánh sáng · ' + tenCD(cd);
+  }
+  // in bài: mở trang in của Safari (người dùng chọn "Lưu thành PDF" hoặc máy in)
+  function crIn(html, ten) {
+    try {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';
+      document.body.appendChild(f);
+      const d = f.contentDocument;
+      d.open(); d.write(html.replace(/<title>[^<]*<\/title>/, '') .replace(/<head>/i, '<head><title>' + (ten || 'Cạn ráo chữa lành').replace(/</g, '') + '</title><base href="' + location.href.replace(/[^/]*$/, '') + '">')); d.close();
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (x) { bao('Máy không mở được trang in'); } setTimeout(() => f.remove(), 60000); }, 600);
+    } catch (x) { bao('Không mở được trang in: ' + x.message); }
+  }
+
+  /* ---------- Mảng ký ức (VideoNgan) ---------- */
+  const VD = () => S.video;
+
+  /* ---------- Một Lá Thư (LaThu) ---------- */
+  const THU = { mo: false, chay: false, doan: null, tong: 0, radioTruoc: false, ten: 'Thư' };
   auThu.preload = 'none';
   fetch('assets/thu/mot-la-thu.json').then(r => r.json()).then(j => { THU.doan = j; THU.tong = j.tong || 0; }).catch(e => log('Thư: ' + e.message));
-  function thuNguon() { if (!/mot-la-thu/.test(auThu.src)) { auThu.src = 'assets/thu/mot-la-thu.m4a'; } }
+  const laTepThu = () => /mot-la-thu/.test(auThu.src);
+  function thuNguon() { if (!laTepThu()) auThu.src = 'assets/thu/mot-la-thu.m4a'; }
+  function thuMo(ten) {
+    THU.mo = true; THU.ten = ten || 'Thư';
+    THU.radioTruoc = radioChay();
+    if (THU.radioTruoc) tamDung();
+    if (AS.doc) dungCau();
+    if (NOTE_NGHE.ma) thoiNgheNote();
+    tatNoi();
+  }
+  function thuDong() {
+    if (!THU.mo) return;
+    THU.mo = false;
+    if (THU.chay) thuTamDung();
+    tatNoi();
+    if (THU.radioTruoc && P.cur) { THU.radioTruoc = false; tiepTuc(); }
+  }
   function thuPhat() {
     thuNguon();
     const t = S.thu;
     if (t.xong) { t.ms = 0; t.xong = false; }
-    const bat = () => { try { if (Math.abs(auThu.currentTime * 1000 - t.ms) > 800) auThu.currentTime = t.ms / 1000; } catch (x) { } };
-    if (auThu.readyState >= 1) bat(); else auThu.addEventListener('loadedmetadata', bat, { once: true });
+    const tua = () => { try { if (Math.abs(auThu.currentTime * 1000 - t.ms) > 800) auThu.currentTime = t.ms / 1000; } catch (x) { } };
+    if (auThu.readyState >= 1) tua(); else auThu.addEventListener('loadedmetadata', tua, { once: true });
     auThu.volume = (t.giong || 90) / 100;
     const p = auThu.play();
     if (p && p.catch) p.catch(e => { log('Thư: ' + e.message); THU.chay = false; doi('thu'); });
     THU.chay = true;
-    clearTimeout(THU.thuNenHen);
+    clearTimeout(NOI.thuDen);
     if (t.loai >= 0) phatNoi(t.loai, t.nen); else tatNoi();
-    if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({ title: 'Một Lá Thư', artist: 'Gadio', artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (x) { }
+    capPhien('Một Lá Thư', 'Gadio');
     doi('thu');
     return '';
   }
   function thuTamDung() { auThu.pause(); THU.chay = false; S.thu.ms = Math.round(auThu.currentTime * 1000); luu(); tatNoi(); doi('thu'); }
-  auThu.addEventListener('timeupdate', () => { if (THU.chay && /mot-la-thu/.test(auThu.src)) { S.thu.ms = Math.round(auThu.currentTime * 1000); } });
-  auThu.addEventListener('ended', () => { if (!/mot-la-thu/.test(auThu.src)) return; THU.chay = false; S.thu.ms = THU.tong; S.thu.xong = true; luu(); tatNoi(); doi('thu'); });
-  auThu.addEventListener('loadedmetadata', () => { if (/mot-la-thu/.test(auThu.src) && auThu.duration && isFinite(auThu.duration)) THU.tong = Math.round(auThu.duration * 1000); });
+  auThu.addEventListener('timeupdate', () => { if (THU.chay && laTepThu()) S.thu.ms = Math.round(auThu.currentTime * 1000); });
+  auThu.addEventListener('ended', () => { if (!laTepThu()) return; THU.chay = false; S.thu.ms = THU.tong; S.thu.xong = true; luu(); tatNoi(); doi('thu'); });
+  auThu.addEventListener('loadedmetadata', () => { if (laTepThu() && auThu.duration && isFinite(auThu.duration)) THU.tong = Math.round(auThu.duration * 1000); });
   function dungThuNeuCan() { if (THU.chay) thuTamDung(); }
 
-  /* ---------- Màn chào ---------- */
-  let CHAO = null, chaoDaHien = false;
-  (function napChao() {
-    const i = Math.floor(Math.random() * 25);
-    fetch('assets/man-chao/k' + String(i).padStart(3, '0') + '.txt').then(r => r.text()).then(t => {
-      const ds = t.split('\n').map(x => x.trim()).filter(Boolean);
-      if (!ds.length) return;
-      CHAO = ds[Math.floor(Math.random() * ds.length)];
-      if (!chaoDaHien) { try { RB.chao(); } catch (x) { } }
-    }).catch(() => { });
-  })();
+  /* ---------- Màn chào (ManChao, ChaoChon) ---------- */
+  const BUOI_CHU = ['Sáng', 'Trưa', 'Chiều', 'Tối', 'Khuya'];
+  const buoiSo = g => g >= 5 && g < 11 ? 0 : g >= 11 && g < 14 ? 1 : g >= 14 && g < 18 ? 2 : g >= 18 && g < 23 ? 3 : 4;
+  function loiChao(d) {
+    const n = new Date(d); if (d.getHours() < 5) n.setDate(n.getDate() - 1);
+    const thu = THU_TEN[n.getDay()];
+    return BUOI_CHU[buoiSo(d.getHours())] + ' ' + thu[0].toLowerCase() + thu.slice(1) + ' · ' + n.getDate() + '/' + (n.getMonth() + 1) + '/' + n.getFullYear();
+  }
+  const TET = [206, 126, 213, 202, 123, 211, 131, 219, 208, 128, 215, 204, 124, 212, 201, 122, 210, 130, 217, 206, 126, 214, 202, 123, 211, 201, 218, 208, 128, 215, 204, 124, 212, 202, 121, 209, 129, 217, 205, 126, 214, 203, 123, 211, 131, 219, 207, 127, 215, 205, 124, 212, 202, 122, 209, 129, 217, 206, 126, 214, 203, 124, 210, 130, 218, 207, 127, 215, 205, 125];
+  const CAN = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'], CHI = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
+  function mungTet(d) {
+    const y = d.getFullYear(), i = y - 2027;
+    if (i < 0 || i >= TET.length) return 0;
+    const t = new Date(y, Math.floor(TET[i] / 100) - 1, TET[i] % 100);
+    const ng = Math.round((new Date(y, d.getMonth(), d.getDate()) - t) / 864e5);
+    return ng >= 0 && ng < 6 ? ng + 1 : 0;
+  }
+  const CHAO = { cho: true, data: null, dang: null };
+  async function dongTep(duong, i) {
+    const r = await fetch(duong); if (!r.ok) return null;
+    const ds = (await r.text()).split('\n');
+    const s = (ds[i] || '').trim();
+    return s || null;
+  }
+  async function napChao() {
+    try {
+      const d = new Date(), m = mungTet(d);
+      if (m) {
+        const y = d.getFullYear(), k = ((y - 2027) % 70 + 70) % 70, khoa = y + '-' + m;
+        const luotT = S.tet && S.tet.k === khoa ? S.tet.n : 0;
+        S.tet = { k: khoa, n: luotT + 1 }; luu();
+        let cau = null;
+        for (let lan = 0; lan < 5 && !cau; lan++) cau = await dongTep('assets/man-chao/tet/mung' + m + '.txt', k * 5 + (luotT + lan) % 5);
+        if (cau) { CHAO.data = { chao: 'Mùng ' + m + ' Tết ' + CAN[(y + 6) % 10] + ' ' + CHI[(y + 8) % 12], cau, tet: ['ca', 'mai', 'dao'][(m - 1) % 3] }; return; }
+      }
+      const tong = 3005; // k000–k005: 500 câu mỗi tệp, k006: 5 câu
+      const da = new Set(S.chaoDa || []);
+      if (da.size > tong * 0.9) da.clear();
+      let i = ngauNguyen(tong);
+      for (let lan = 0; lan < 30 && da.has(i); lan++) i = ngauNguyen(tong);
+      const cau = await dongTep('assets/man-chao/k' + String(Math.floor(i / 500)).padStart(3, '0') + '.txt', i % 500);
+      if (!cau) return;
+      da.add(i); S.chaoDa = Array.from(da).slice(-2700); luu();
+      CHAO.data = { chao: loiChao(d), cau };
+    } catch (x) { log('Màn chào hỏng: ' + x.message); }
+  }
+  napChao().then(() => { if (CHAO.cho && CHAO.data) { try { RB.chao(); } catch (x) { } } });
 
-  /* ---------- Động viên (lời nhắn trong sổ thống kê) ---------- */
-  let DV = null;
-  fetch('assets/dong-vien/radio.txt').then(r => r.text()).then(t => {
-    DV = t.split('\n').map(l => { const p = l.split(' | '); return p.length >= 3 ? { o: p[0].trim(), dk: p[1].trim(), chu: p.slice(2).join(' | ').trim() } : null; }).filter(Boolean);
-  }).catch(() => { });
-
+  /* ---------- Thống kê + động viên (SoNghe, ThongKe, BoiCanhRadio) ---------- */
+  const MOC_GIO = [1, 5, 10, 24, 50, 100, 200, 500, 1000, 2000, 5000];
+  const THU_NGAN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const ngayChuTK = ms => { const d = new Date(ms); return hai(d.getDate()) + '/' + hai(d.getMonth() + 1) + '/' + d.getFullYear(); };
   function soLieu() {
-    const tk = S.tk, d = new Date(), k = ngayKhoa(d);
+    const tk = S.tk, d = new Date();
     const ngayMs = off => { const x = new Date(d); x.setDate(x.getDate() - off); return tk.ngay[ngayKhoa(x)] || 0; };
-    const homNay = ngayMs(0), homQua = ngayMs(1);
-    const thu2 = (d.getDay() + 6) % 7;
+    const homNay = ngayMs(0), homQua = ngayMs(1), thu2 = (d.getDay() + 6) % 7;
     let tuanNay = 0, tuanTruoc = 0, thangNay = 0, tong = 0, soNgay = 0;
     for (let i = 0; i <= thu2; i++) tuanNay += ngayMs(i);
     for (let i = thu2 + 1; i <= thu2 + 7; i++) tuanTruoc += ngayMs(i);
@@ -940,67 +2161,78 @@
     let chuoi = 0, chuoiCho = false, i0 = 0;
     if (homNay < 600000) { chuoiCho = true; i0 = 1; }
     for (let i = i0; i < 4000; i++) { if (ngayMs(i) >= 600000) chuoi++; else break; }
-    if (chuoi === 0) chuoiCho = false;
-    let chuoiDaiNhat = 0, ch = 0;
-    Object.keys(tk.ngay).sort().forEach((x, idx, arr) => {
-      if (tk.ngay[x] < 600000) { ch = 0; return; }
-      const truoc = idx ? new Date(arr[idx - 1] + 'T12:00') : null, nay = new Date(x + 'T12:00');
-      ch = truoc && (nay - truoc) < 1.5 * 864e5 && tk.ngay[arr[idx - 1]] >= 600000 ? ch + 1 : 1;
+    if (!chuoi) chuoiCho = false;
+    let chuoiDaiNhat = 0, ch = 0, truoc = null;
+    Object.keys(tk.ngay).sort().forEach(x => {
+      if (tk.ngay[x] < 600000) { ch = 0; truoc = null; return; }
+      const nay = new Date(x + 'T12:00');
+      ch = truoc && (nay - truoc) < 1.5 * 864e5 ? ch + 1 : 1; truoc = nay;
       chuoiDaiNhat = Math.max(chuoiDaiNhat, ch);
     });
     chuoiDaiNhat = Math.max(chuoiDaiNhat, chuoi);
-    const bay = []; const thuBay = [];
-    for (let i = 6; i >= 0; i--) { const x = new Date(d); x.setDate(x.getDate() - i); bay.push(tk.ngay[ngayKhoa(x)] || 0); thuBay.push(['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][x.getDay()]); }
+    const bay = [], thuBay = [];
+    for (let i = 6; i >= 0; i--) { const x = new Date(d); x.setDate(x.getDate() - i); bay.push(tk.ngay[ngayKhoa(x)] || 0); thuBay.push(THU_NGAN[x.getDay()]); }
     const top = Object.keys(tk.ten).map(t => ({ ten: t, ms: tk.ten[t] })).sort((a, b) => b.ms - a.ms).slice(0, 5);
     let gioVang = -1, mg = 0;
     tk.gio.forEach((ms, g) => { if (ms > mg) { mg = ms; gioVang = g; } });
-    const buoi = g => g < 5 ? 'khuya' : g < 11 ? 'sáng' : g < 13 ? 'trưa' : g < 18 ? 'chiều' : g < 22 ? 'tối' : 'khuya';
-    return { d, k, homNay, homQua, tuanNay, tuanTruoc, thangNay, tong, soNgay, chuoi, chuoiCho, chuoiDaiNhat, bay, thuBay, top, gioVang, buoiVang: gioVang >= 0 ? buoi(gioVang) : '', buoi };
+    const gioTong = Math.floor(tong / 3600000);
+    const mocKe = MOC_GIO.find(m => m > gioTong) || 0;
+    return { d, homNay, homQua, tuanNay, tuanTruoc, thangNay, tong, soNgay, chuoi, chuoiCho, chuoiDaiNhat, bay, thuBay, top, gioVang, mocKe, conToiMoc: mocKe ? mocKe * 3600000 - tong : 0 };
+  }
+  const buoiTK = g => g < 5 ? 'khuya' : g < 11 ? 'sáng' : g < 13 ? 'trưa' : g < 18 ? 'chiều' : g < 22 ? 'tối' : 'khuya';
+  function tomTatTK() {
+    const s = soLieu();
+    if (!s.tong) return '';
+    return 'Hôm nay ' + (s.homNay ? tgian(s.homNay) : 'chưa nghe') + (s.chuoi > 1 ? ' · ' + s.chuoi + ' ngày liền' : '') + ' · tổng ' + tgian(s.tong);
   }
   function thongKe() {
     const s = soLieu(), tk = S.tk, d = s.d;
-    const sn = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    const thang = [];
+    const sn = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), thang = [];
     for (let i = 1; i <= sn; i++) thang.push(tk.ngay[d.getFullYear() + '-' + hai(d.getMonth() + 1) + '-' + hai(i)] || 0);
-    const gioTong = Math.floor(s.tong / 3600000);
-    const MOC = [1, 5, 10, 24, 50, 100, 200, 500, 1000, 2000, 5000];
-    const mocTruoc = MOC.filter(m => m <= gioTong).pop() || 0, mocKe = MOC.find(m => m > gioTong) || 0;
+    let mocTruoc = 0; MOC_GIO.forEach(m => { if (m < s.mocKe) mocTruoc = m; });
     const loiPhu = [];
-    if (mocKe) loiPhu.push('Còn ' + tgian(mocKe * 3600000 - s.tong) + ' nữa là chạm mốc ' + mocKe + ' giờ bên radio.');
+    if (s.mocKe) loiPhu.push('Còn ' + tgian(s.conToiMoc) + ' nữa là chạm mốc ' + s.mocKe + ' giờ bên radio.');
     if (s.homQua > 0) loiPhu.push('Hôm qua ' + tgian(s.homQua) + ', hôm nay ' + (s.homNay > 0 ? tgian(s.homNay) : 'chưa mở đài') + '.');
-    return {
-      homNayChu: ngayChu(d), co: s.tong > 0, homNay: s.homNay, tuanNay: s.tuanNay, thangNay: s.thangNay, tong: s.tong,
-      chuoi: s.chuoi, chuoiCho: s.chuoiCho, soNgay: s.soNgay, chuoiDaiNhat: s.chuoiDaiNhat, mocTruoc, mocKe,
-      bayNgay: s.bay, thuBayNgay: s.thuBay, thang, ngayHomNay: d.getDate(), thangHomNay: d.getMonth() + 1, namHomNay: d.getFullYear(),
-      thuDauThang: (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7, theoGio: tk.gio, gioVang: s.gioVang, buoiVang: s.buoiVang,
-      top: s.top, trucTiep: tk.tt, ngheLai: tk.nl, soBuoi: tk.soBuoi, daiNhat: tk.daiNhat || { ms: 0 }, soTap: tk.soTap,
-      homQua: s.homQua, tuanTruoc: s.tuanTruoc, batDau: tk.batDau,
+    const o = {
+      co: s.tong > 0, homNayChu: THU_TEN[d.getDay()] + ', ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear(),
+      homNay: s.homNay, homQua: s.homQua, tuanNay: s.tuanNay, tuanTruoc: s.tuanTruoc, thangNay: s.thangNay, tong: s.tong, trucTiep: tk.tt, ngheLai: tk.nl,
+      soNgay: s.soNgay, chuoi: s.chuoi, chuoiDaiNhat: s.chuoiDaiNhat, chuoiCho: s.chuoiCho, soBuoi: tk.soBuoi, soTap: tk.soTap,
+      gioVang: s.gioVang, buoiVang: s.gioVang >= 0 ? buoiTK(s.gioVang) : '', bayNgay: s.bay, thuBayNgay: s.thuBay, thang,
+      thuDauThang: (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7, ngayHomNay: d.getDate(), thangHomNay: d.getMonth() + 1, namHomNay: d.getFullYear(),
+      theoGio: tk.gio, top: s.top, mocKe: s.mocKe, conToiMoc: s.conToiMoc, mocTruoc,
       loiChinh: s.homNay >= 600000 ? 'Hôm nay đã có ' + tgian(s.homNay) + ' bên radio. Một ngày như vậy là một ngày đẹp.' : 'Mở đài lên một chút, cho ngày hôm nay có tiếng người thủ thỉ.',
       loiPhu
     };
+    if (tk.daiNhat && tk.daiNhat.ms) o.daiNhat = { ms: tk.daiNhat.ms, ten: tk.daiNhat.ten, ngay: ngayChuTK(tk.daiNhat.bd || now()) };
+    if (tk.batDau) o.batDau = ngayChuTK(tk.batDau);
+    return o;
   }
+  let DV = null;
+  fetch('assets/dong-vien/radio.txt').then(r => r.text()).then(t => {
+    DV = t.split('\n').map(l => { const p = l.split(' | '); return p.length >= 3 ? { o: p[0].trim(), dk: p[1].trim(), chu: p.slice(2).join(' | ').trim() } : null; }).filter(Boolean);
+  }).catch(() => { });
   function dongVien() {
     if (!DV) return { loi: [], cu: [] };
-    const s = soLieu(), d = s.d, g = d.getHours(), th = d.getMonth() + 1;
-    const pt = s.tong ? Math.round(S.tk.tt * 100 / s.tong) : 0;
+    const s = soLieu(), d = s.d, g = d.getHours(), th = d.getMonth() + 1, tk = S.tk;
+    const pt = s.tong ? Math.round(tk.tt * 100 / s.tong) : 0;
     const v = {
       homnay: s.homNay > 0, homnay_phut: Math.floor(s.homNay / 60000), homqua: s.homQua > 0, homqua_phut: Math.floor(s.homQua / 60000),
       tuannay: s.tuanNay > 0, tuannay_phut: Math.floor(s.tuanNay / 60000), thangnay: s.thangNay > 0, thangnay_phut: Math.floor(s.thangNay / 60000),
       tuantruoc: s.tuanTruoc > 0, tuantruoc_phut: Math.floor(s.tuanTruoc / 60000), tong: s.tong > 0, tong_gio: Math.floor(s.tong / 3600000), tong_phut: Math.floor(s.tong / 60000),
-      songay: s.soNgay, chuoi: s.chuoi, chuoi_cho: s.chuoiCho, chuoi_dai_nhat: s.chuoiDaiNhat, so_buoi: S.tk.soBuoi, so_tap: S.tk.soTap,
+      songay: s.soNgay, chuoi: s.chuoi, chuoi_cho: s.chuoiCho, chuoi_dai_nhat: s.chuoiDaiNhat, so_buoi: tk.soBuoi, so_tap: tk.soTap,
       sang: g >= 5 && g < 11, trua: g >= 11 && g < 13, chieu: g >= 13 && g < 18, toi: g >= 18 && g < 22, khuya: g >= 22 || g < 5,
       cuoituan: d.getDay() === 0 || d.getDay() === 6, dautuan: d.getDay() === 1, thu: d.getDay(), ngay: d.getDate(), thang: th,
       muamua: th >= 5 && th <= 11, muakho: th === 12 || th <= 4, cuoinam: th === 12, daunam: th === 1, dauthang: d.getDate() <= 3,
       top1: s.top.length > 0, top2: s.top.length > 1, gio_vang: s.gioVang >= 0, truc_tiep_pt: pt, nghe_lai_pt: s.tong ? 100 - pt : 0,
-      dai_nhat: !!(S.tk.daiNhat && S.tk.daiNhat.ms), dai_nhat_ten: !!(S.tk.daiNhat && S.tk.daiNhat.ten), so_ten: Object.keys(S.tk.ten).length,
-      tb7_phut: Math.floor(s.bay.reduce((a, b) => a + b, 0) / 7 / 60000), tu_dau: !!S.tk.batDau, moi: s.soNgay <= 3, chua_nghe: s.tong === 0
+      dai_nhat: !!(tk.daiNhat && tk.daiNhat.ms), dai_nhat_ten: !!(tk.daiNhat && tk.daiNhat.ten), so_ten: Object.keys(tk.ten).length,
+      tb7_phut: Math.floor(s.bay.reduce((a, b) => a + b, 0) / 7 / 60000), tu_dau: !!tk.batDau, moi: s.soNgay <= 3, chua_nghe: s.tong === 0
     };
     const ph = {
       homnay: tgian(s.homNay), homqua: tgian(s.homQua), tuannay: tgian(s.tuanNay), thangnay: tgian(s.thangNay), tuantruoc: tgian(s.tuanTruoc), tong: tgian(s.tong),
-      songay: s.soNgay, chuoi: s.chuoi, chuoi_dai_nhat: s.chuoiDaiNhat, so_buoi: S.tk.soBuoi, so_tap: S.tk.soTap, top1: s.top[0] && s.top[0].ten, top2: s.top[1] && s.top[1].ten,
-      top1_tg: s.top[0] && tgian(s.top[0].ms), gio_vang: s.gioVang >= 0 ? s.gioVang + ' giờ' : '', buoi_vang: s.buoiVang, truc_tiep_pt: v.truc_tiep_pt, nghe_lai_pt: v.nghe_lai_pt,
-      dai_nhat: S.tk.daiNhat && tgian(S.tk.daiNhat.ms), dai_nhat_ten: S.tk.daiNhat && S.tk.daiNhat.ten, dai_nhat_ngay: S.tk.daiNhat && S.tk.daiNhat.ngay,
-      tb7: tgian(s.bay.reduce((a, b) => a + b, 0) / 7), so_ten: v.so_ten, ngay_dau: S.tk.batDau, songay_thang: 0,
+      songay: s.soNgay, chuoi: s.chuoi, chuoi_dai_nhat: s.chuoiDaiNhat, so_buoi: tk.soBuoi, so_tap: tk.soTap, top1: s.top[0] && s.top[0].ten, top2: s.top[1] && s.top[1].ten,
+      top1_tg: s.top[0] && tgian(s.top[0].ms), gio_vang: s.gioVang >= 0 ? s.gioVang + ' giờ' : '', buoi_vang: s.gioVang >= 0 ? buoiTK(s.gioVang) : '', truc_tiep_pt: v.truc_tiep_pt, nghe_lai_pt: v.nghe_lai_pt,
+      dai_nhat: tk.daiNhat && tgian(tk.daiNhat.ms), dai_nhat_ten: tk.daiNhat && tk.daiNhat.ten, dai_nhat_ngay: tk.daiNhat && ngayChuTK(tk.daiNhat.bd || now()),
+      tb7: tgian(s.bay.reduce((a, b) => a + b, 0) / 7), so_ten: v.so_ten, ngay_dau: tk.batDau ? ngayChuTK(tk.batDau) : '',
       homnay_clip30: Math.floor(s.homNay / 30000), tuan_clip30: Math.floor(s.tuanNay / 30000), clip30: Math.floor(s.tong / 30000)
     };
     const dung = dk => dk.split(/\s+/).filter(Boolean).every(t => {
@@ -1016,283 +2248,345 @@
       return neg ? !r : r;
     });
     const thay = c => { let ok = true; const r = c.replace(/\{([a-z_0-9]+)\}/g, (_, k) => { const x = ph[k]; if (x === undefined || x === null || x === '' || x === false) { ok = false; return ''; } return String(x); }); return ok ? r : null; };
-    const hat = (s.d.getFullYear() * 400 + s.d.getMonth() * 31 + s.d.getDate());
+    const hat = d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate(), homNayChu = ngayChuTK(now());
     const loi = [];
     ['M', 'C', 'S', 'T'].forEach(o => {
       const ds = DV.filter(x => x.o === o && dung(x.dk)).map(x => thay(x.chu)).filter(Boolean);
       if (ds.length) loi.push({ o, chu: ds[(hat * 7 + o.charCodeAt(0)) % ds.length] });
     });
-    const cu = (S.dvCu || []).filter(x => x.ngay !== ngayChu(s.d));
-    if (!S.dvHom || S.dvHom.ngay !== ngayChu(s.d)) {
-      if (S.dvHom) { (S.dvCu = S.dvCu || []).unshift(...S.dvHom.loi.map(x => ({ o: x.o, chu: x.chu, ngay: S.dvHom.ngay }))); S.dvCu = S.dvCu.slice(0, 60); }
-      S.dvHom = { ngay: ngayChu(s.d), loi }; luu();
+    if (!S.dvHom || S.dvHom.ngay !== homNayChu) {
+      if (S.dvHom) { S.dvCu.unshift(...S.dvHom.loi.map(x => ({ o: x.o, chu: x.chu, ngay: S.dvHom.ngay }))); S.dvCu = S.dvCu.slice(0, 90); }
+      S.dvHom = { ngay: homNayChu, loi }; luu();
     }
-    return { loi, cu };
+    return { loi, cu: S.dvCu };
   }
 
-  /* ---------- Tìm đài thế giới (Radio Browser) ---------- */
-  const THE_LOAI = [['Giao hưởng', 'classical'], ['Baroque', 'baroque'], ['Opera', 'opera'], ['Piano', 'piano'], ['Jazz', 'jazz'], ['Thư giãn', 'relax'], ['Lo-fi', 'lofi'], ['Ambient', 'ambient'], ['Tiếng Việt', 'vietnamese']];
-  const TIM = { hoi: '', dang: '', loi: '', ds: [], bo: 0 };
+  /* ---------- Tìm đài khắp thế giới (TheGioi + Radio Browser) ---------- */
+  const NHAN_TG = ['Giao hưởng', 'Baroque', 'Opera', 'Piano', 'Jazz', 'Thư giãn', 'Nhạc phim', 'Pop'];
+  const THE_TG = ['classical', 'baroque', 'opera', 'piano', 'jazz', 'relax', 'soundtrack', 'pop'];
   const MAY_RB = ['de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'all.api.radio-browser.info'];
-  async function timRB(duong, hoi) {
-    TIM.hoi = hoi; TIM.dang = 'Đang tìm ' + hoi + '…'; TIM.loi = ''; TIM.ds = [];
-    doi('tim');
-    let j = null;
+  const NUOC = { US: 'Mỹ', GB: 'Anh', DE: 'Đức', FR: 'Pháp', IT: 'Ý', AT: 'Áo', CH: 'Thuỵ Sĩ', NL: 'Hà Lan', BE: 'Bỉ', ES: 'Tây Ban Nha', PT: 'Bồ Đào Nha', PL: 'Ba Lan', CZ: 'Séc', SK: 'Slovakia', HU: 'Hungary', RO: 'Romania', BG: 'Bulgaria', GR: 'Hy Lạp', RU: 'Nga', UA: 'Ukraine', SE: 'Thuỵ Điển', NO: 'Na Uy', DK: 'Đan Mạch', FI: 'Phần Lan', IE: 'Ireland', IS: 'Iceland', LU: 'Luxembourg', SI: 'Slovenia', HR: 'Croatia', RS: 'Serbia', EE: 'Estonia', LV: 'Latvia', LT: 'Litva', MT: 'Malta', CY: 'Síp', TR: 'Thổ Nhĩ Kỳ', IL: 'Israel', CA: 'Canada', MX: 'Mexico', BR: 'Brazil', AR: 'Argentina', CL: 'Chile', CO: 'Colombia', PE: 'Peru', AU: 'Úc', NZ: 'New Zealand', JP: 'Nhật', KR: 'Hàn Quốc', CN: 'Trung Quốc', TW: 'Đài Loan', HK: 'Hồng Kông', SG: 'Singapore', TH: 'Thái Lan', MY: 'Malaysia', ID: 'Indonesia', PH: 'Philippines', VN: 'Việt Nam', IN: 'Ấn Độ', ZA: 'Nam Phi', EG: 'Ai Cập', MA: 'Ma-rốc', AE: 'UAE', IR: 'Iran' };
+  const CHINH_TRI = ['radio free asia', 'voice of america', 'bbc vietnamese', 'bbc tieng viet', 'rfi tieng viet', 'rfi vietnamien', 'politic', 'chan troi moi', 'dap loi song nui', 'viet nam canh tan', 'viet tan'];
+  const TIM = { dang: '', loi: '', cuoi: null, luot: 0 };
+  function gonTG(s) { let r = String(s || '').replace(/[\s]+/g, ' ').trim().replace(/^[\s\-_#|*~.:>=+]+/, '').replace(/[\s\-_#|*~:>=+]+$/, '').trim(); return r.length > 70 ? r.slice(0, 70).trim() : r; }
+  function lyDoBo(ten, url, codec, hls, ok, tags, ngonNgu, cc) {
+    if (!/^https?:\/\//.test(url)) return 'địa chỉ lạ';
+    const duong = url.toLowerCase().split('?')[0];
+    if (hls || /\.(m3u8|m3u|pls|asx|xspf)$/.test(duong)) return 'luồng kiểu danh sách / HLS';
+    if (['MP3', 'AAC', 'AAC+'].indexOf(codec) < 0) return 'kiểu nén ' + codec;
+    if (ok === 0) return 'kho báo đang hỏng';
+    if ((ten.match(/[A-Za-z]/g) || []).length < 2) return 'tên không có chữ Latin';
+    const t = ' ' + boDau(ten + ' ' + tags + ' ' + url) + ' ';
+    if (CHINH_TRI.some(x => t.indexOf(x) >= 0) || /(^|[^a-z0-9])(rfa|voa)([^a-z0-9]|$)/.test(t)) return 'chính trị';
+    if (boDau(ngonNgu).indexOf('vietnam') >= 0 && cc !== 'VN') return 'tiếng Việt hải ngoại';
+    return null;
+  }
+  function moTaTG(cc, nuocAnh, codec, kbps, tags) {
+    let b = NUOC[cc] || (/^The United States/.test(nuocAnh) ? 'Mỹ' : nuocAnh || cc);
+    b += (b ? ' · ' : '') + codec + (kbps > 0 ? ' ' + kbps + ' kbps' : '');
+    const t = [];
+    String(tags || '').split(',').forEach(x => { x = x.trim().toLowerCase(); if (x && x.length <= 20 && t.indexOf(x) < 0 && t.length < 3) t.push(x); });
+    return b + (t.length ? ' · ' + t.join(', ') : '');
+  }
+  function tuJsonTG(h) {
+    const goc = String(h.url || '').trim();
+    let url = String(h.url_resolved || '').trim() || goc;
+    const ten = gonTG(h.name), codec = String(h.codec || '').trim().toUpperCase(), cc = String(h.countrycode || '').trim().toUpperCase();
+    if (lyDoBo(ten, url, codec, h.hls | 0, h.lastcheckok == null ? 1 : h.lastcheckok | 0, h.tags || '', h.language || '', cc)) return null;
+    const urls = [url];
+    if (goc && goc !== url) urls.push(goc);
+    // trang https không phát được luồng http — thử đổi sang https trước
+    const coS = urls.map(u => u.replace(/^http:/, 'https:'));
+    const ds = Array.from(new Set(coS.concat(urls)));
+    const id = String(h.stationuuid || '').trim() || url;
+    return { dai: DAI_TG, id, ten, moTa: moTaTG(cc, h.country || '', codec, h.bitrate | 0, h.tags || ''), urls: ds, nuoc: cc.length === 2 ? cc : '' };
+  }
+  async function hoiRB(loc, kq) {
+    const duong = '/json/stations/search?' + loc + '&hidebroken=true&order=clickcount&reverse=true&limit=60';
+    let loi = null;
     for (const m of MAY_RB) {
-      try { const r = await fetch('https://' + m + duong); if (r.ok) { j = await r.json(); break; } } catch (x) { log('RB ' + m + ': ' + x.message); }
+      try {
+        const r = await fetch('https://' + m + duong);
+        if (!r.ok) throw new Error('kho trả ' + r.status);
+        const j = await r.json();
+        if (!Array.isArray(j)) throw new Error('kho trả dữ liệu lạ');
+        j.forEach(h => {
+          const n = tuJsonTG(h);
+          if (!n) { kq.bo++; return; }
+          if (!kq.dai.some(c => c.id === n.id || c.urls[0] === n.urls[0])) { kq.dai.push(n); KCACHE[n.id] = n; }
+        });
+        return;
+      } catch (x) { loi = x; log('Kho đài ' + m + ' hỏng: ' + x.message); }
     }
-    TIM.dang = '';
-    if (!j) { TIM.loi = 'Không kết nối được kho đài — kiểm tra mạng rồi thử lại'; doi('tim'); return; }
-    const chinhTri = /(news|politic|talk|chính trị|religio|church|islam|quran|bible)/i;
-    let bo = 0; const ds = [], thay = new Set();
-    j.forEach(x => {
-      const url = x.url_resolved || x.url || '';
-      const ten = (x.name || '').trim();
-      if (!/^https:/.test(url) || !ten || /[^\u0000-ɏḀ-ỿ\s\d\p{P}\p{S}]/u.test(ten) || chinhTri.test((x.tags || '') + ' ' + ten) || thay.has(ten.toLowerCase())) { bo++; return; }
-      if (x.codec && !/mp3|aac|ogg|flac/i.test(x.codec)) { bo++; return; }
-      thay.add(ten.toLowerCase());
-      const k = 'w' + x.stationuuid;
-      WCACHE[k] = { ten, url, mo: [x.country, (x.tags || '').split(',').slice(0, 3).join(', '), x.bitrate ? x.bitrate + ' kbps' : ''].filter(Boolean).join(' · ') };
-      ds.push(k);
-    });
-    TIM.ds = ds.slice(0, 80); TIM.bo = bo;
+    throw loi || new Error('không hỏi được');
+  }
+  async function timTG(theLoai, chu) {
+    const lan = ++TIM.luot;
+    TIM.dang = chu != null ? 'Đang tìm "' + chu + '"…' : 'Đang tìm đài ' + NHAN_TG[theLoai] + '…';
+    TIM.loi = '';
     doi('tim');
-  }
-
-  /* ---------- Tải tập về máy ---------- */
-  const DANG_TAI = {};
-  function taiVe(s, ep) {
-    let x = S.tai.find(y => y.u === ep.u);
-    if (x && x.tt === 2) return 'Tập này đã tải rồi';
-    const sh = SHOW_MAP[s];
-    if (!x) { x = { u: ep.u, s, t: ep.t, mo: ep.mo, a: ep.a, q: ep.q, show: sh ? sh.ten : '', tt: 0, pt: 0 }; S.tai.push(x); }
-    luu();
-    chayTai(x);
-    return 'Đang tải về máy — tập lớn có thể mất vài phút, giữ app mở';
-  }
-  async function chayTai(x) {
-    if (DANG_TAI[x.u]) return;
-    const ac = new AbortController();
-    DANG_TAI[x.u] = ac;
-    x.tt = 1; x.loi = ''; doi('tai');
+    let kq = null, l = '';
     try {
-      const url = x.a || await layAudioVoh(x);
-      if (!url) throw new Error('không có tệp');
-      x.a = url;
-      const r = await fetch(url, { signal: ac.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const tong = +r.headers.get('content-length') || 0;
-      const rd = r.body.getReader(); const phan = []; let co = 0, lan = 0;
-      for (; ;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        phan.push(value); co += value.length;
-        if (tong) x.pt = Math.round(co * 100 / tong);
-        x.mb = (co / 1048576).toFixed(1);
-        if (++lan % 40 === 0) doi('tai');
+      kq = { dai: [], bo: 0, hoi: '' };
+      let i = theLoai;
+      if (chu != null) { const bd = boDau(chu); i = NHAN_TG.findIndex((n, k) => bd === boDau(n) || bd === THE_TG[k]); }
+      if (i >= 0) { kq.hoi = NHAN_TG[i]; await hoiRB('tag=' + encodeURIComponent(THE_TG[i]) + (i === 0 ? '&tagExact=true' : ''), kq); }
+      else {
+        kq.hoi = 'chữ "' + chu + '"';
+        await hoiRB('name=' + encodeURIComponent(chu), kq);
+        try { await hoiRB('tag=' + encodeURIComponent(chu.toLowerCase()), kq); } catch (x) { if (!kq.dai.length) throw x; }
       }
-      await tepGhi('tai:' + x.u, new Blob(phan, { type: r.headers.get('content-type') || 'audio/mpeg' }));
-      x.tt = 2; x.size = co;
-    } catch (e) {
-      x.tt = e.name === 'AbortError' ? 3 : 4;
-      x.loi = e.name === 'AbortError' ? '' : (/Failed to fetch|Load failed|NetworkError/i.test(e.message) ? 'Đài không cho tải bằng trình duyệt — vẫn nghe trực tuyến được' : e.message);
-      log('Tải ' + x.t + ': ' + e.message);
-    }
-    delete DANG_TAI[x.u];
-    luu(); doi('tai');
-  }
-
-  /* ---------- Ghi chú ---------- */
-  function ngCtx() {
-    const d = new Date(), ngay = gioChu(d) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
-    if (!P.cur) return { nguon: '', ngay };
-    if (P.cur.loai === 'kenh') return { nguon: P.cur.kn.ten, ngay, k: P.cur.k };
-    return { nguon: P.cur.sh.ten + ' · ' + P.cur.ep.t + ' · phút ' + gio(au.currentTime * 1000), ngay, s: P.cur.s, u: P.cur.u, ep: S.cuoi && S.cuoi.ep, ms: Math.max(0, Math.round(au.currentTime * 1000) - 15000) };
-  }
-  function ghiChuRa(x) {
-    const kn = x.k ? kenh(x.k) : null, sh = x.s ? SHOW_MAP[x.s] : null;
-    return { id: x.id, chu: x.chu, nguon: x.nguon, ngay: x.ngay, huy: kn ? kn.huy : sh ? showHuy(sh) : 'GHI', mau: kn ? kn.mau : sh ? showMau(sh) : '#C2185B', nghe: x.u ? 'lai' : x.k ? 'kenh' : '' };
+      log('Tìm đài thế giới: ' + kq.dai.length + ' đài (bỏ ' + kq.bo + ')');
+    } catch (x) { l = 'Không hỏi được kho đài: ' + x.message + '. Thử lại sau chút nữa.'; kq = null; }
+    if (lan !== TIM.luot) return;
+    TIM.dang = ''; TIM.loi = l;
+    if (kq) TIM.cuoi = kq;
+    doi('tim');
   }
 
   /* ---------- Vòng nhịp 1 giây ---------- */
-  setInterval(() => { demGiay(); demAnhSang(); kiemHen(); }, 1000);
+  let nhipTruoc = now();
+  setInterval(() => {
+    const t = now();
+    let d = t - nhipTruoc; nhipTruoc = t;
+    if (d > 3000 || d < 0) d = 1000;
+    demGiay(); nhipAS(d); kiemHen();
+  }, 1000);
 
-  /* ---------- Trạng thái đang phát cho giao diện ---------- */
+  /* ---------- Dựng dòng cho giao diện ---------- */
+  function dongKenh(k, theGioi) {
+    const x = { k: k.id, ten: k.ten };
+    if (P.cur && P.cur.k && P.cur.k.id === k.id) { x.mo = trangThaiNgan(); x.dang = true; }
+    else x.mo = k.moTa;
+    x.huy = theGioi ? huyK(k) : huyKenh(k);
+    x.mau = theGioi ? mauTG(k.id) : mauDai(k.dai);
+    x.sao = theGioi ? tgCo(k.id) || daiCo('k' + k.id) : ytCo('k' + k.id);
+    x.live = true;
+    return x;
+  }
+  function dongDai(d) {
+    const s = showCua(d), n = kenhCua(d).length;
+    let mo = MO_TA_DAI[d];
+    if (s.length) mo += ' · ' + s.length + (d <= VOV ? ' show' : ' podcast');
+    if (n) mo += ' · ' + n + ' kênh';
+    return { d, ten: TEN_DAI[d], mo, huy: HUY_DAI[d], mau: mauDai(d) };
+  }
+  function moTaShow(c) {
+    const t = EP[c.id];
+    const so = t && t.ds.length ? Math.max(t.tong || 0, t.ds.length) : 0;
+    return kenhDu(c) + (so ? ' · ' + soChu(so) + ' tập' : '');
+  }
+  const dongShow = c => ({ s: c.id, ten: c.ten, mo: moTaShow(c), huy: huyShow(c), mau: mauDai(c.dai), sao: ytCo('s' + c.id) });
+  function dongChinh(kh) {
+    let x = null;
+    if (kh[0] === 'd') { const d = +kh.slice(1); if (d >= 0 && d < TEN_DAI.length) x = dongDai(d); }
+    else if (kh[0] === 'k') { const k = kenhTheoId(kh.slice(1)); if (k) { x = dongKenh(k, laTG(k)); delete x.sao; } }
+    if (x) x.khoa = kh;
+    return x;
+  }
+  function tomTatAnhSang() {
+    const a = A_(), b = [];
+    if (a.tam) b.push('Tâm ' + soCau(TAM));
+    if (a.tri) b.push('Trí ' + soCau(TRI));
+    dsChuDe().slice(2).forEach(id => { if (batChuDe(id)) b.push(tenCD(id) + ' ' + soCau(id)); });
+    const mo = (b.length ? b.join(' · ') + ' câu' : 'chưa chọn chủ đề nào') + ' · ' + chuKhoang() + ' một câu' + (a.xao ? ' · xáo trộn' : ' · theo thứ tự');
+    return { bat: a.bat, mo };
+  }
+  function dsChuDeJson() {
+    return dsChuDe().map(id => {
+      const x = { id, ten: tenCD(id), bat: batChuDe(id), so: soCau(id) };
+      if (id < 2) x.mo = MO_TA_AS[id];
+      else if (id === CAO) { x.mo = MO_TA_CAO; x.cao = true; x.uuTien = A_().uuTien; }
+      else x.tuThem = soCauTuThem(id);
+      x.coSan = coSan(id); x.tat = soTat(id); x.nghe = daNgheTrongPhien(id);
+      return x;
+    });
+  }
+  function loiChuDe(ma) {
+    return ma === LOI_TRONG ? 'Gõ tên chủ đề' : ma === LOI_TRUNG ? 'Đã có chủ đề tên này' : ma === LOI_NHIEU ? 'Đã đủ ' + TOI_DA_CHU_DE + ' chủ đề — xoá bớt rồi tạo' : 'Không thấy chủ đề';
+  }
   function phatJson() {
-    const c = P.cur;
-    if (!c) return { co: false };
-    const live = c.loai === 'kenh';
-    const kn = live ? c.kn : null, sh = live ? null : c.sh;
-    const p = { co: true, live, tt: P.tt, chay: P.tt === 2 || P.tt === 1, coHen: !!henG.het, hen: chuHen() };
-    if (live) {
-      p.kenh = kn.ten; p.kenhId = c.k; p.huy = kn.huy; p.mau = kn.mau;
-      p.nho = kn.d === 0 ? 'VOH · Đài Tiếng nói Nhân dân TP.HCM' : kn.d === 1 ? 'VOV · Đài Tiếng nói Việt Nam' : kn.theGioi ? 'Đài thế giới' : 'Cổ điển & thư giãn';
-      p.nhan = 'TRỰC TIẾP'; p.lon = kn.ten; p.phu = kn.mo || '';
-      if (kn.f) { p.trai = 'FM 87.5'; p.phai = '108'; p.kim = (kn.f - 87.5) / 20.5; }
-      else if (kn.am) { p.trai = 'AM 530'; p.phai = '1610'; p.kim = (kn.am - 530) / 1080; }
-      else { p.trai = ''; p.phai = ''; let h = 0; for (const ch of c.k) h = (h * 31 + ch.charCodeAt(0)) % 997; p.kim = 0.1 + (h % 80) / 100; }
-      p.thoiGian = P.tt === 2 ? 'Đã nghe ' + gio(now() - P.batDau) : '';
-      p.theGioi = !!kn.theGioi; p.daThem = S.theGioi.some(x => x.k === c.k);
-      p.ytKhoa = kn.theGioi ? '' : 'k' + c.k; p.yt = S.yt.indexOf('k' + c.k) >= 0;
-      p.dsGhi = [];
+    const o = { co: coTap(), hen: henTrangThai(), coHen: henCo() };
+    if (!P.cur) return o;
+    const k = P.cur.k, t = P.cur.t, c = P.cur.c, vt = viTriMs(), tong = tongMs();
+    o.live = !!k;
+    if (k) {
+      o.huy = huyK(k); o.mau = laTG(k) ? mauTG(k.id) : mauDai(k.dai);
+      o.nho = 'TRỰC TIẾP · ' + k.ten; o.kenh = laTG(k) ? k.ten : k.moTa;
+      o.nhan = ''; o.lon = laTG(k) ? k.ten : k.moTa;
+      o.phu = laTG(k) ? k.moTa : 'Đang nghe đúng lúc đài phát · không tua được';
+      o.kim = kimKenh(k);
+      if (k.dai === VOH) { o.trai = '88'; o.phai = '108'; }
+      o.thoiGian = 'Đã nghe ' + gio(vt);
+      if (laTG(k) && !kenhChonCo(k.id)) o.theGioi = true;
+      o.ytKhoa = 'k' + k.id; o.yt = daiCo('k' + k.id); o.kenhId = k.id;
     } else {
-      p.kenh = sh.ten; p.huy = showHuy(sh); p.mau = showMau(sh);
-      p.nho = sh.nhom; p.nhan = sh.ten; p.lon = c.ep.t; p.phu = c.ep.mo || '';
-      p.vt = Math.round((au.currentTime || 0) * 1000); p.tong = isFinite(au.duration) ? Math.round(au.duration * 1000) : 0;
-      p.kim = p.tong ? p.vt / p.tong : 0; p.trai = gio(p.vt); p.phai = p.tong ? gio(p.tong) : '';
-      p.ytKhoa = 's' + c.s; p.yt = S.yt.indexOf('s' + c.s) >= 0; p.uniq = c.u;
-      const t = S.tai.find(x => x.u === c.u);
-      p.tai = t ? (t.tt === 2 ? 'xong' : t.tt === 1 ? (t.pt ? t.pt + '%' : (t.mb || 0) + ' MB') : t.tt === 4 ? 'lỗi' : 'chờ') : '';
-      if (sh.nguon === 'voh') { const k = KENH.find(x => x.d === 0 && x.ngan === sh.nhom.replace('FM 92-92.5', 'FM 92.5')); if (k) p.veKenh = k.k; }
+      const m = taiTheoUniq(t.u), offline = m && m.tt === XONG;
+      o.huy = c.dai < HUY_DAI.length ? HUY_DAI[c.dai] : 'TẢI'; o.mau = mauDai(c.dai);
+      o.nho = c.ten + ' · ' + kenhDu(c); o.kenh = c.ten;
+      o.nhan = offline ? 'Nghe offline (đã tải)' : 'Nghe lại';
+      o.lon = t.t; o.phu = ngayHien(t.ngay) ? 'Phát sóng ' + ngayHien(t.ngay) : '';
+      o.kim = tong > 0 ? Math.min(1, vt / tong) : 0; o.trai = '0:00';
+      if (tong > 0) o.phai = gio(tong);
+      o.vt = vt; o.tong = tong; o.thoiGian = gio(vt) + (tong > 0 ? ' / ' + gio(tong) : '');
+      o.ytKhoa = 's' + c.id; o.yt = ytCo('s' + c.id); o.showId = c.id;
+      o.tai = chuTai(m); o.uniq = t.u;
     }
-    p.ttChu = P.tt === 1 ? 'Đang nạp…' : P.cho ? 'Đang chờ sóng…' : P.tt === 3 ? 'Tạm dừng' : P.tt === 4 ? 'Hết tập' : P.tt === 5 ? P.loi : '';
-    if (AS.doc) p.anhSang = { loai: AS.doc.loai, chu: AS.doc.chu };
-    p.asVua = !!AS.vua;
-    if (AS.vua) p.asVuaThe = { loai: AS.vua.loai, chu: AS.vua.chu };
-    if (A_().bat && !AS.doc && p.chay) {
-      const con = khoangGiay() * 1000 - AS.dem;
-      p.keTiep = cauDung().length ? 'Câu ánh sáng kế tiếp sau ' + gio(con) + ' nghe' : '';
-    }
-    if (S.tron.bat && dangNoi()) p.on = TEN_ON[S.tron.loai];
-    p.ghiChu = isIOS ? 'Trên iPhone: chỉnh âm lượng radio bằng phím bên hông máy' : '';
-    return p;
+    if (AS.doc) o.anhSang = { chu: AS.doc.chu, loai: tenCD(AS.doc.loai) };
+    if (AS.vua && theoIdCau(AS.vua.id)) o.asVua = true;
+    if (A_().bat && soCauDung() > 0) o.keTiep = 'Ánh sáng: câu kế sau ' + gio(conLaiMs()) + ' nghe';
+    o.tt = P.tt;
+    o.ttChu = P.tt === DANG_NAP ? 'Đang nạp…' : P.tt === DANG_PHAT ? (P.cho ? 'Đang nạp… (mạng chậm)' : 'Đang phát') : P.tt === TAM_DUNG ? 'Tạm dừng'
+      : P.tt === HET ? (k ? 'Kênh ngưng phát' : 'Đã nghe hết tập') : P.tt === LOI ? P.loi : '';
+    o.chay = dangChay();
+    o.ghiChu = P.ghiChu;
+    if (S.tron.bat) o.on = tenOn(S.tron.loai, S.tron.nhip);
+    return o;
   }
 
-  /* ---------- Lớp App cho giao diện ---------- */
+  /* ---------- Lớp App (MainActivity.Cau) ---------- */
   const A = {};
-  const coDangPhat = k => P.cur && P.cur.loai === 'kenh' && P.cur.k === k;
-  const dongKenh = kn => ({ k: kn.k, huy: kn.huy, mau: kn.mau, ten: kn.ten, mo: kn.mo, dang: coDangPhat(kn.k), sao: S.yt.indexOf('k' + kn.k) >= 0 });
-
+  const loiChua = 'Bản iPhone chưa làm được việc này';
   A.phienBan = () => PHIEN_BAN;
-  A.manDau = () => (S.ghiChu.length ? 'mo' : 'chinh');
-  A.trangChu = () => {
-    const tk = soLieu();
-    const r = { dai: DAI.map(x => ({ d: x.d, huy: x.huy, mau: x.mau, ten: x.ten, mo: x.mo })) };
-    if (P.cur) r.dangNghe = { ten: P.cur.loai === 'kenh' ? P.cur.kn.ten : P.cur.ep.t, mo: P.cur.loai === 'kenh' ? 'Trực tiếp' : P.cur.sh.ten };
-    r.tk = tk.tong ? 'Hôm nay ' + (tk.homNay ? tgian(tk.homNay) : 'chưa nghe') + (tk.chuoi > 1 ? ' · ' + tk.chuoi + ' ngày liền' : '') + ' · tổng ' + tgian(tk.tong) : '';
-    r.chon = S.yt.filter(k => k[0] === 'k' && KENH_MAP[k.slice(1)]).map(k => dongKenh(KENH_MAP[k.slice(1)]));
-    r.theGioi = S.theGioi.map(w => ({ k: w.k, huy: 'THẾ GIỚI', mau: MAU_KENH.w, ten: w.ten, mo: w.mo, dang: coDangPhat(w.k) }));
-    const a = A_();
-    r.anhSang = { bat: a.bat, mo: cauDung().length + ' câu · ' + chuKhoang(khoangGiay()) + ' một câu' };
-    r.taiXong = S.tai.filter(x => x.tt === 2).length; r.taiCho = S.tai.filter(x => x.tt === 0 || x.tt === 1).length; r.soGhi = 0;
-    return JS(r);
+  A.khoaThongTin = () => '{}'; A.khoaDan = () => ''; A.khoaMo = () => ''; A.khoaGui = () => { }; A.khoaChep = () => { };
+  A.manChao = () => {
+    if (!CHAO.cho || !CHAO.data) return '';
+    CHAO.cho = false; CHAO.dang = CHAO.data;
+    return JS(Object.assign({ ky: 'GADIO' }, CHAO.data));
   };
-  A.moDai = d => { };
-  A.lamMoiDai = d => { doi('dai'); };
+  A.dongChao = () => { CHAO.dang = null; };
+  A.vaoChonBinhAn = () => { moKhoaAm(); };
+  A.chupChao = () => { try { RB.chaoAnh(true); } catch (x) { } bao('Bấm cùng lúc nút nguồn + tăng âm lượng để chụp màn hình'); setTimeout(() => { try { RB.chaoAnh(false); } catch (x) { } }, 6000); };
+  A.thongKe = () => JS(thongKe());
+  A.dongVien = () => JS(dongVien());
+  A.rung = () => { try { navigator.vibrate && navigator.vibrate(12); } catch (x) { } };
+  A.trangChu = () => {
+    const o = {};
+    if (P.cur) {
+      const hen = henCo() ? ' · tắt lúc ' + gioChu(new Date(henG.het)) : '';
+      if (P.cur.k) { const k = P.cur.k; o.dangNghe = { ten: laTG(k) ? k.ten : k.moTa, mo: trangThaiNgan() + hen + (laTG(k) ? ' · ' + k.moTa : '') }; }
+      else o.dangNghe = { ten: P.cur.c.ten, mo: trangThaiNgan() + hen + ' · ' + P.cur.t.t };
+    }
+    o.chinh = daiChinh().map(dongChinh).filter(Boolean);
+    o.theGioi = S.theGioi.filter(k => !kenhChonTrung(k) && !daiCo('k' + k.id)).map(k => dongKenh(k, true));
+    o.taiXong = S.tai.filter(x => x.tt === XONG).length;
+    o.taiCho = S.tai.filter(x => x.tt === CHO || x.tt === DANG).length;
+    o.taiYt = 0; o.soGhi = 0;
+    o.anhSang = tomTatAnhSang();
+    const tk = tomTatTK(); if (tk) o.tk = tk;
+    return JS(o);
+  };
   A.dai = d => {
     d = +d;
-    const x = DAI.find(y => y.d === d) || DAI[0];
-    const ds = [{ muc: 'TRỰC TIẾP' }];
-    KENH.filter(k => k.d === d).forEach(k => ds.push(dongKenh(k)));
-    const shows = DS.show.filter(s => dOfShow(s) === d);
-    const yt = shows.filter(s => S.yt.indexOf('s' + s.s) >= 0);
-    const dongShow = s => ({ s: s.s, huy: showHuy(s), mau: showMau(s), ten: s.ten, mo: s.nhom, sao: S.yt.indexOf('s' + s.s) >= 0 });
-    if (yt.length) { ds.push({ muc: 'YÊU THÍCH', sao: true }); yt.forEach(s => ds.push(dongShow(s))); }
-    let nhom = '';
-    shows.forEach(s => { if (s.nhom !== nhom) { nhom = s.nhom; ds.push({ muc: (d === 0 ? 'NGHE LẠI · ' : '') + nhom.toUpperCase() }); } ds.push(dongShow(s)); });
-    return JS({ ten: x.ten, soShow: shows.length, ds, coLamMoi: false, nguon: d === 0 ? 'voh.com.vn' : d === 1 ? 'vovlive.vn' : 'podcast' });
-  };
-  A.moShow = s => { const c = EP[s]; if (!c || (!c.ds.length && !c.dangTai) || (now() - (c.luc || 0) > 30 * 60000)) { EP[s] = c || { ds: [] }; EP[s].luc = now(); taiTap(+s); } };
-  A.show = s => {
-    s = +s;
-    const sh = SHOW_MAP[s] || { ten: '' };
-    const c = EP[s] || { ds: [] };
-    const ds = (c.ds || []).map(x => {
-      const t = S.tai.find(y => y.u === x.u);
-      const dang = P.cur && P.cur.u === x.u;
-      const vt = S.vt[x.u];
-      return { u: x.u, t: x.t, mo: x.mo + (S.daNghe[x.u] ? ' · đã nghe' : vt > 60000 ? ' · đang nghe dở ' + gio(vt) : ''), dang, tai: t ? (t.tt === 2 ? 'OFFLINE' : t.tt === 1 ? 'ĐANG TẢI' : t.tt === 4 ? 'LỖI TẢI' : 'CHỜ') : '' };
+    if (!(d >= 0 && d < TEN_DAI.length)) return '{}';
+    const ds = [], ks = kenhCua(d), shows = showCua(d);
+    const yt = [];
+    ks.forEach(k => { if (ytCo('k' + k.id)) yt.push([k, ytLuc('k' + k.id)]); });
+    shows.forEach(s => { if (ytCo('s' + s.id)) yt.push([s, ytLuc('s' + s.id)]); });
+    yt.sort((a, b) => b[1] - a[1]);
+    if (yt.length) { ds.push({ muc: 'YÊU THÍCH', sao: true }); yt.forEach(x => ds.push(x[0].urls ? dongKenh(x[0], false) : dongShow(x[0]))); }
+    let coKenh = false;
+    ks.forEach(k => { if (ytCo('k' + k.id)) return; if (!coKenh) ds.push({ muc: 'TRỰC TIẾP' }); coKenh = true; ds.push(dongKenh(k, false)); });
+    let coBxh = false;
+    shows.forEach(s => { if (ytCo('s' + s.id) || !laBxh(s.ten)) return; if (!coBxh) ds.push({ muc: 'BẢNG XẾP HẠNG' }); coBxh = true; ds.push(dongShow(s)); });
+    let nhom = null;
+    shows.forEach(s => {
+      if (ytCo('s' + s.id) || laBxh(s.ten)) return;
+      if (s.kenh !== nhom) { nhom = s.kenh; ds.push({ muc: d > VOV ? 'PODCAST · NGHE LẠI' : nhom.toUpperCase() }); }
+      ds.push(dongShow(s));
     });
-    const coThem = sh.nguon === 'voh' && vohTrucTiep && c.trang < c.tongTrang;
-    return JS({
-      ten: sh.ten, sao: S.yt.indexOf('s' + s) >= 0, ds, dangTai: !!c.dangTai, coThem, conLai: Math.max(0, (c.tong || 0) - ds.length),
-      trangThai: c.dangTai && !ds.length ? 'Đang lấy danh sách tập…' : c.loi ? c.loi : ds.length ? ds.length + (c.tong > ds.length ? '/' + c.tong : '') + ' tập · ' + (c.nguonTt || '') : ''
-    });
+    return JS({ ds, ten: TEN_DAI[d], soShow: shows.length, dangTai: false, nguon: NGUON_DAI(d), chiTrucTiep: d > VOV && !shows.length, mau: mauDai(d), coLamMoi: false });
   };
-  A.taiThemTap = s => taiTap(+s, true);
-  A.taiLaiShow = s => { EP[s] = EP[s] || { ds: [] }; EP[s].luc = now(); taiTap(+s); };
-  A.phatKenh = k => phatKenh(k);
-  A.phatTap = (s, u) => phatTap(+s, u);
+  A.moDai = () => { };
+  A.lamMoiDai = () => { bao('Danh sách show đi kèm app · tập mới tự cập nhật mỗi 6 giờ'); };
+  A.show = id => {
+    const c = SHOW_MAP[+id];
+    if (!c) return '{}';
+    const d = dsTap(c.id);
+    const ds = d.ds.map(t => {
+      const x = { u: t.u, t: t.t };
+      let mo = ngayHien(t.ngay);
+      if (t.giay > 0) mo += (mo ? ' · ' : '') + Math.floor((t.giay + 30) / 60) + ' phút';
+      if (P.cur && P.cur.t && P.cur.t.u === t.u) { mo += ' · ' + trangThaiNgan(); x.dang = true; }
+      else { const v = S.vt[t.u]; if (v) { if (v[1] === 1) mo += ' · đã nghe hết'; else if (v[0] > 30000) mo += ' · đang nghe ' + gio(v[0]); } }
+      x.mo = mo;
+      const m = taiTheoUniq(t.u);
+      if (m) { if (m.tt === XONG) x.tai = 'OFFLINE'; else if (m.tt === DANG) x.tai = phanTram(m) >= 0 ? phanTram(m) + '%' : 'đang tải'; else if (m.tt === CHO) x.tai = 'chờ tải'; }
+      return x;
+    });
+    return JS({ ten: c.ten, mo: kenhDu(c), mau: mauDai(c.dai), sao: ytCo('s' + c.id), trangThai: d.tt, dangTai: d.dangTai,
+      conLai: Math.max(0, (d.tong || 0) - d.ds.length), coThem: c.nguon === 'voh' && vohTrucTiep === true && d.trang < d.tongTrang, ds });
+  };
+  A.moShow = id => { const c = SHOW_MAP[+id]; if (!c) return; const d = dsTap(c.id); if (!d.dangTai && (!d.ds.length || now() - d.luc > 30 * 60000)) taiTap(c); };
+  A.taiThemTap = id => { const c = SHOW_MAP[+id]; if (c) taiTap(c, true); };
+  A.taiLaiShow = id => { const c = SHOW_MAP[+id]; if (c) taiTap(c); };
+  A.phatTap = (sid, u) => { const c = SHOW_MAP[+sid]; if (!c) return; const t = dsTap(c.id).ds.find(x => x.u === u); if (t) moTap(c, t); };
+  A.taiVeTap = (sid, u) => { const c = SHOW_MAP[+sid]; if (!c) return 'Không thấy show'; const t = dsTap(c.id).ds.find(x => x.u === u); if (!t) return 'Không thấy tập'; return taiThem(c, t); };
+  A.phatKenh = id => { const k = kenhTheoId(id); if (k) moKenh(k); };
+  A.yeuThich = kh => {
+    if (kh && kh[0] === 'k') { const k = kenhTheoId(kh.slice(1)); if (k) return daiDao(k) ? '1' : '0'; }
+    return ytDao(kh) ? '1' : '0';
+  };
+  A.coYt = () => false;
+  A.datThuTuDai = json => { try { return daiDatThuTu(JSON.parse(json)) ? '1' : '0'; } catch (x) { log('Lưu thứ tự các đài hỏng: ' + x.message); return '0'; } };
   A.phat = () => JS(phatJson());
   A.batTat = () => batTat();
   A.tua = ms => tua(+ms);
   A.tuaToi = ms => tuaToi(+ms);
-  A.ngheLaiTuDau = () => { tuaToi(0); if (P.tt !== 2) batTat(); };
+  A.ngheLaiTuDau = () => { if (P.cur && P.cur.t) { try { au.currentTime = 0; } catch (x) { } if (!dangChay()) tiepTuc(); } };
   A.dungHan = () => dungHan();
-  A.veKenhTrucTiep = k => phatKenh(k);
-  A.datHenGio = p => { datHen(+p); doi('phat'); };
-  A.themHenGio = p => { if (henG.het) henG.het += (+p) * 60000; else datHen(+p); doi('phat'); };
+  A.taiVeDangNghe = () => P.cur && P.cur.t ? taiThem(P.cur.c, P.cur.t) : 'Đang nghe trực tiếp — không tải được';
+  A.datHenGio = p => { datHenMs(p * 60000); doi('phat'); };
+  A.themHenGio = p => { const con = henG.het ? Math.max(0, henG.het - now()) : 0; datHenMs(con + p * 60000); doi('phat'); };
+  A.henGioThu = () => { };
   A.boHenGio = () => { huyHen(); doi('phat'); };
-  A.yeuThich = khoa => {
-    const i = S.yt.indexOf(khoa);
-    if (i >= 0) S.yt.splice(i, 1); else S.yt.unshift(khoa);
-    luu();
-    return i >= 0 ? '0' : '1';
-  };
-
-  // Tìm đài
-  A.ketQuaTim = () => JS({
-    theLoai: THE_LOAI.map(x => x[0]), hoi: TIM.hoi, dang: TIM.dang, loi: TIM.loi, bo: TIM.bo,
-    ds: TIM.ds.map(k => { const w = WCACHE[k]; return { k, huy: 'THẾ GIỚI', mau: MAU_KENH.w, ten: w.ten, mo: w.mo, dang: coDangPhat(k), sao: S.theGioi.some(x => x.k === k) }; })
-  });
-  A.timChu = q => timRB('/json/stations/search?name=' + encodeURIComponent(q) + '&hidebroken=true&order=clickcount&reverse=true&limit=150', q);
-  A.timTheLoai = i => { const t = THE_LOAI[+i]; if (t) timRB('/json/stations/bytag/' + encodeURIComponent(t[1]) + '?hidebroken=true&order=clickcount&reverse=true&limit=150', t[0]); };
-  A.daoDai = k => {
-    const i = S.theGioi.findIndex(x => x.k === k);
-    if (i >= 0) { S.theGioi.splice(i, 1); luu(); return 'Đã bỏ khỏi màn đầu'; }
-    const w = WCACHE[k] || (P.cur && P.cur.k === k ? { ten: P.cur.kn.ten, url: P.cur.kn.u[0], mo: P.cur.kn.mo } : null);
-    if (!w) return 'Không thêm được đài này';
-    S.theGioi.push({ k, ten: w.ten, url: w.url, mo: w.mo }); luu();
-    return 'Đã thêm vào màn đầu, nhóm Thế giới';
-  };
-  A.lenDauDai = k => { const i = S.theGioi.findIndex(x => x.k === k); if (i > 0) { S.theGioi.unshift(S.theGioi.splice(i, 1)[0]); luu(); } };
-
-  // Trộn âm, tiếng ồn
-  A.tron = () => {
-    const t = S.tron;
-    return JS({ bat: t.bat, loai: t.loai, ten: TEN_ON[t.loai], radio: t.radio, on: t.on, anhSang: t.anhSang, asBat: A_().bat, nhip: t.nhip, dangPhat: !!(dangNoi() && radioChay()) });
-  };
-  A.datAm = (k, v) => {
-    v = +v;
-    if (k === 'radio') { S.tron.radio = v; apAmLuong(); }
-    else if (k === 'on') { S.tron.on = v; if (NOI.g && NOI.muc == null && ctxA) NOI.g.gain.setTargetAtTime(mucNoi(), ctxA.currentTime, 0.1); }
-    else if (k === 'anhsang') { S.tron.anhSang = v; auAs.volume = v / 100; }
+  A.canAm = () => !!S.canAm;
+  A.daoCanAm = () => { S.canAm = !S.canAm; luu(); return S.canAm ? 'Cân âm: BẬT — đài nhỏ (VOH trực tiếp…) được nâng lên cho đều tiếng' : 'Cân âm: TẮT — nghe đúng độ to gốc của đài'; };
+  A.gopMono = () => -1;
+  A.daoGopMono = () => '';
+  A.mucChatLuongGhi = () => 0;
+  A.nenHong = () => true;
+  A.chatLuongGhi = () => JS({ muc: 0, hong: true });
+  A.datChatLuongGhi = () => '';
+  A.nenGhiCu = () => '';
+  // trộn âm, tiếng ồn
+  A.tron = () => { const t = S.tron; return JS({ radio: t.radio, on: t.on, anhSang: t.anhSang, asBat: A_().bat, bat: t.bat, loai: t.loai, nhip: t.nhip, ten: tenOn(t.loai, t.nhip), dangPhat: dangChay(), keu: dangNoi() }); };
+  A.datAm = (kenh, muc) => {
+    muc = Math.max(0, Math.min(100, muc | 0));
+    if (kenh === 'on') { S.tron.on = muc; if (NOI.muc == null) capAmNoi(); }
+    else if (kenh === 'anhsang') { S.tron.anhSang = muc; auAs.volume = amAS(); }
+    else { S.tron.radio = muc; apAmLuong(); }
     luu();
   };
   A.batOn = bat => {
     S.tron.bat = !!bat; luu();
-    if (bat) { if (radioChay() || thuOnMo) phatNoi(S.tron.loai); return 'Tiếng ồn: BẬT · ' + TEN_ON[S.tron.loai]; }
-    if (!THU.chay) tatNoi();
-    return 'Đã tắt tiếng ồn';
+    if (!bat) { if (!THU.chay) tatNoi(); return 'Đã tắt tiếng ồn song song'; }
+    if (radioChay() || thuOnMo) phatNoi(S.tron.loai);
+    return radioChay() || thuOnMo ? 'Tiếng ồn song song: ' + tenOn(S.tron.loai, S.tron.nhip) : 'Đã bật — tiếng ồn sẽ kêu cùng radio khi bạn nghe';
   };
-  A.chonOn = (l, hz) => {
-    S.tron.loai = +l; S.tron.bat = true;
-    if (+hz) S.tron.nhip = +hz;
-    luu();
-    phatNoi(S.tron.loai);
+  A.chonOn = (l, nhip) => {
+    S.tron.loai = l >= 0 && l < TEN_ON.length ? +l : 2;
+    if (+nhip > 0) S.tron.nhip = chuanNhip(nhip);
+    S.tron.bat = true; luu();
+    if (radioChay() || thuOnMo) phatNoi(S.tron.loai);
   };
   A.thuOn = co => {
-    thuOnMo = !!co;
-    if (co) { if (S.tron.bat && !dangNoi()) phatNoi(S.tron.loai); }
-    else if (!radioChay()) tatNoi();
+    thuOnMo = !!co && !THU.mo;
+    if (thuOnMo) { if (S.tron.bat && !dangNoi()) phatNoi(S.tron.loai); }
+    else if (!radioChay() && !THU.chay) tatNoi();
   };
-
-  // Một lá thư
-  A.moThu = () => { THU.mo = true; THU.radioTruoc = radioChay(); if (THU.radioTruoc) { au.pause(); P.tt = 3; dongBuoi(); } if (AS.doc) dungCau(); tatNoi(); };
-  A.dongThu = () => {
-    if (!THU.mo) return;
-    THU.mo = false;
-    if (THU.chay) thuTamDung();
-    tatNoi();
-    if (THU.radioTruoc && P.cur) { THU.radioTruoc = false; batTat(); }
-  };
+  A.ghiThuOn = () => { };
+  A.tenNen = () => JS(TEN_ON);
+  // Một Lá Thư + Mảng ký ức
+  A.moThu = () => thuMo('Thư');
+  A.dongThu = () => thuDong();
   A.chuThu = () => JS(THU.doan || { doan: [] });
-  A.thu = () => { const t = S.thu; return JS({ chay: THU.chay, ms: THU.chay ? Math.round(auThu.currentTime * 1000) : t.ms, tong: THU.tong || (THU.doan && THU.doan.tong) || 0, xong: t.xong, loai: t.loai, giong: t.giong, nen: t.nen }); };
+  A.thu = () => { const t = S.thu; return JS({ chay: THU.chay, xong: !!t.xong, ms: THU.chay ? Math.round(auThu.currentTime * 1000) : t.ms, tong: THU.tong || (THU.doan && THU.doan.tong) || 0, giong: t.giong, nen: t.nen, loai: t.loai }); };
+  A.thuBatTat = () => { if (THU.chay) { thuTamDung(); return ''; } return thuPhat(); };
   A.thuPhat = () => thuPhat();
   A.thuTamDung = () => thuTamDung();
-  A.thuBatTat = () => { if (THU.chay) { thuTamDung(); return ''; } return thuPhat(); };
+  A.thuTuaToi = ms => { thuNguon(); S.thu.ms = +ms; S.thu.xong = false; try { auThu.currentTime = ms / 1000; } catch (x) { } };
   A.thuTua = ms => { thuNguon(); const t = Math.max(0, (THU.chay ? auThu.currentTime * 1000 : S.thu.ms) + (+ms)); S.thu.ms = t; S.thu.xong = false; try { auThu.currentTime = t / 1000; } catch (x) { } };
-  A.thuTuaToi = ms => { thuNguon(); S.thu.ms = +ms; S.thu.xong = false; try { auThu.currentTime = (+ms) / 1000; } catch (x) { } };
   A.thuNen = l => {
     S.thu.loai = +l; luu();
     if (THU.chay) { if (+l >= 0) phatNoi(+l, S.thu.nen); else tatNoi(); }
@@ -1300,254 +2594,265 @@
     else tatNoi();
   };
   A.thuAm = (k, v) => {
-    v = +v;
+    v = Math.max(0, Math.min(100, v | 0));
     if (k === 'giong') { S.thu.giong = v; auThu.volume = v / 100; }
-    else { S.thu.nen = v; NOI.muc = v; if (NOI.g && ctxA) NOI.g.gain.setTargetAtTime(mucNoi(), ctxA.currentTime, 0.1); }
+    else { S.thu.nen = v; NOI.muc = v; capAmNoi(); }
     luu();
   };
-
-  // Ghi chú
-  A.ghiChuMoi = () => JS(ngCtx());
-  A.luuGhiChu = chu => {
-    const c = ngCtx();
-    S.ghiChu.unshift(Object.assign({ id: 'n' + now(), chu: String(chu).trim() }, c));
-    luu();
-    return 'Đã lưu ghi chú';
-  };
-  A.suaGhiChu = (id, chu) => { const x = S.ghiChu.find(y => y.id === id); if (!x) return 'Không thấy ghi chú'; x.chu = String(chu).trim(); luu(); return 'Đã sửa ghi chú'; };
-  A.xoaGhiChu = id => { S.ghiChu = S.ghiChu.filter(y => y.id !== id); luu(); return 'Đã xoá ghi chú'; };
-  A.ghiChu = () => JS(S.ghiChu.map(ghiChuRa));
-  A.soGhiChu = () => S.ghiChu.length;
-  A.ghiChuNgauNhien = () => S.ghiChu.length ? JS(ghiChuRa(S.ghiChu[Math.floor(Math.random() * S.ghiChu.length)])) : '{}';
-  A.ngheGhiChu = id => {
-    const x = S.ghiChu.find(y => y.id === id);
-    if (!x) return 'Không thấy ghi chú';
-    if (x.u && x.ep) { EP[x.s] = EP[x.s] || { ds: [] }; if (!timTap(x.s, x.u)) EP[x.s].ds.push(x.ep); phatTap(x.s, x.u, x.ms || 0); return ''; }
-    if (x.k && kenh(x.k)) { phatKenh(x.k); return ''; }
-    return 'Ghi chú này không gắn với đài nào';
-  };
-  function chiaSe(tieuDe, chu) {
-    if (navigator.share) { navigator.share({ title: tieuDe, text: chu }).catch(() => { }); return; }
-    if (navigator.clipboard) navigator.clipboard.writeText(chu).then(() => bao('Đã chép vào bộ nhớ tạm')).catch(() => bao('Không chép được'));
-  }
-  A.guiGhiChu = () => chiaSe('Sổ ghi chú Gadio', S.ghiChu.map(x => '• ' + x.chu + '\n  (' + (x.nguon ? x.nguon + ' · ' : '') + x.ngay + ')').join('\n\n'));
-
-  // Bổ sung, nhật ký, linh tinh
-  A.luuBoSung = (man, chu) => { S.boSung.push({ man, chu: String(chu).trim(), luc: new Date().toLocaleString('vi-VN') }); luu(); return 'Đã lưu ý tưởng'; };
-  A.soBoSung = () => S.boSung.length;
-  A.guiBoSung = () => chiaSe('Gadio · bổ sung tính năng', S.boSung.map(x => '• [' + x.man + '] ' + x.chu + ' (' + x.luc + ')').join('\n'));
-  A.nhatKy = () => 'Gadio ' + PHIEN_BAN + '\n' + navigator.userAgent + '\n\n' + NHAT.slice().reverse().join('\n');
-  A.guiNhatKy = () => chiaSe('Nhật ký Gadio', A.nhatKy());
-  A.rung = () => { try { navigator.vibrate && navigator.vibrate(30); } catch (x) { } };
-  A.canAm = () => !!S.canAm;
-  A.daoCanAm = () => { S.canAm = !S.canAm; luu(); return S.canAm ? 'Cân âm lượng: BẬT' : 'Cân âm lượng: TẮT'; };
-  A.moQuyenApp = () => bao('Vào Cài đặt của iPhone › Safari › Micro để cho phép');
-
-  // Màn chào
-  A.manChao = () => {
-    if (chaoDaHien || !CHAO) return '{}';
-    chaoDaHien = true;
-    const d = new Date();
-    return JS({ chao: ngayChu(d), cau: CHAO, ky: 'Gadio' });
-  };
-  A.dongChao = () => { };
-  A.vaoChonBinhAn = () => { moKhoaAm(); };
-  A.chupChao = () => { try { RB.chaoAnh(true); } catch (x) { } bao('Bấm nút nguồn + tăng âm lượng để chụp màn hình'); setTimeout(() => { try { RB.chaoAnh(false); } catch (x) { } }, 5000); };
-
-  // Thống kê
-  A.thongKe = () => JS(thongKe());
-  A.dongVien = () => JS(dongVien());
-
-  // Đã tải
-  A.daTai = () => JS({
-    noi: 'Tập đã tải nằm trong bộ nhớ của trình duyệt trên iPhone, nghe được khi không có mạng. Xoá dữ liệu Safari là mất.',
-    wifi: true, coGhi: '', ghi: [],
-    ds: S.tai.map(x => ({ u: x.u, t: x.t, mo: (x.show ? x.show + ' · ' : '') + (x.mo || '') + (x.loi ? ' · ' + x.loi : ''), huy: 'TẢI', mau: '#7FA88A', tt: x.tt,
-      phai: x.tt === 2 ? (x.size ? (x.size / 1048576).toFixed(0) + ' MB' : 'XONG') : x.tt === 1 ? (x.pt ? x.pt + '%' : (x.mb || 0) + ' MB') : x.tt === 3 ? 'DỪNG' : x.tt === 4 ? 'LỖI' : 'CHỜ' }))
-  });
-  A.taiVeTap = (s, u) => { const ep = timTap(+s, u); return ep ? taiVe(+s, ep) : 'Không thấy tập'; };
-  A.taiVeDangNghe = () => P.cur && P.cur.loai === 'tap' ? taiVe(P.cur.s, P.cur.ep) : 'Không có tập đang nghe';
-  A.phatDaTai = u => { const x = S.tai.find(y => y.u === u); if (!x) return; EP[x.s] = EP[x.s] || { ds: [] }; if (!timTap(x.s, u)) EP[x.s].ds.push({ u: x.u, t: x.t, mo: x.mo, a: x.a, q: x.q }); phatTap(x.s, u); };
-  A.dungTai = u => { const ac = DANG_TAI[u]; if (ac) ac.abort(); };
-  A.taiTiep = u => { const x = S.tai.find(y => y.u === u); if (x) chayTai(x); };
-  A.xoaTai = u => { A.dungTai(u); S.tai = S.tai.filter(y => y.u !== u); tepXoa('tai:' + u); luu(); doi('tai'); };
-  A.xoaHetTai = () => { S.tai.forEach(x => { A.dungTai(x.u); tepXoa('tai:' + x.u); }); S.tai = []; luu(); doi('tai'); };
-
-  // Ghi âm radio: không làm được trên trình duyệt
-  const KHONG_GHI = 'Trên iPhone chưa ghi âm được đài trực tiếp (trình duyệt không cho thu luồng của đài)';
-  A.batGhi = () => KHONG_GHI;
-  A.dungGhi = () => '';
-  A.phatGhi = id => 'Không có bản ghi này';
-  A.xoaGhi = id => 'Đã xoá';
-  A.mucChatLuongGhi = () => 0;
-  A.nenHong = () => true;
-  A.chatLuongGhi = () => JS({ hong: true });
-  A.datChatLuongGhi = () => '';
-  A.nenGhiCu = () => '';
-
-  // Ánh sáng
-  A.anhSang = () => {
-    const a = A_(), cds = chuDe(), dung = cauDung();
-    return JS({
-      bat: a.bat, tam: !!a.tam, tri: !!a.tri, soTam: tatCaCau().filter(x => x.l === 0).length, soTri: tatCaCau().filter(x => x.l === 1).length,
-      chuDe: cds, uuTien: 0, uuTienToiDa: 0, khoangGiay: khoangGiay(), khoang: chuKhoang(khoangGiay()),
-      phut: khoangGiay() % 60 ? Math.floor(khoangGiay() / 60) : khoangGiay() / 60, giay: khoangGiay() % 60 !== 0,
-      xao: a.xao, chuong: a.chuong, tieng: a.tieng, dsTieng: TIENG.map(t => [t[0], t[1]]), ha: a.ha, mucHa: a.mucHa,
-      docId: AS.doc ? AS.doc.id : '', docChu: AS.doc ? AS.doc.chu : '', docLai: AS.doc && AS.doc.lai, docThu: AS.doc && AS.doc.thu,
-      soDung: dung.length, dangPhat: !!(P.cur && P.tt === 2), conLai: Math.max(0, khoangGiay() * 1000 - AS.dem), conPhien: Math.max(0, dung.length - AS.phien.size),
-      vuaChu: AS.vua ? AS.vua.chu : '', gocXoa: a.xoaGoc.length, dongBo: { bat: false }
+  A.coVideo = () => true;
+  A.luotVideo = () => VD().luot;
+  A.demVideo = () => { VD().luot++; luu(); return VD().luot; };
+  A.videoNhe = () => false;
+  A.moVideoNgan = () => thuMo('Mảng ký ức');
+  A.amVideo = () => VD().am;
+  A.datAmVideo = v => { VD().am = Math.max(0, Math.min(100, v | 0)); luu(); };
+  A.nhatKyVideo = s => log('Mảng ký ức: ' + String(s || '').slice(0, 200));
+  // Cạn ráo chữa lành
+  A.coCanRao = () => true;
+  A.canRaoDs = () => JS(crDs());
+  A.canRaoMo = id => { const x = crTheoId(id); return x ? JS(x) : ''; };
+  A.canRaoTao = muc => crTao(muc);
+  A.canRaoLuu = (id, chu, goTay, dan, phut, mucTieu, xong, ngay) => crLuu(id, chu, goTay | 0, dan | 0, +phut || 0, mucTieu | 0, !!xong, ngay);
+  A.canRaoXoa = id => crXoa(id);
+  A.canRaoAnhSang = (chu, cd) => crAnhSang(chu, +cd);
+  A.canRaoKhoang = (tu, den) => crKhoang(+tu, +den);
+  A.canRaoIn = (html, ten) => { crIn(String(html || ''), String(ten || '').trim() || 'Cạn ráo chữa lành'); return ''; };
+  // Note thần kỳ
+  A.coNote = () => true;
+  A.dsNote = () => {
+    const ds = NS().ds.slice().sort((a, b) => b.sua - a.sua).map(n => {
+      const x = { id: String(n.id), ten: n.ten, dau: noteDau(n), sua: ngayGio(n.sua), as: n.as, soCau: noteSoCau(n) };
+      if (n.as >= 0 && coChuDe(n.as)) x.tenAs = tenCD(n.as);
+      return x;
     });
+    return JS({ mo: NS().mo, ganNhat: String(noteGanNhat()), napDuoc: true, ds, soGhiCu: S.ghiChu.length, chuaChuyen: soGhiChuChuaChuyen() });
   };
-  A.datAnhSang = (k, v) => {
-    const a = A_(); v = +v;
-    switch (k) {
-      case 'bat': a.bat = !!v; if (!v) dungCau(); AS.dem = 0; luu(); return v ? 'Ánh sáng: BẬT' : 'Ánh sáng: TẮT';
-      case 'tam': case 'tri': a[k] = !!v; luu(); return (k === 'tam' ? 'Ánh sáng Tâm' : 'Ánh sáng Trí') + (v ? ': bật' : ': tắt');
-      case 'xao': a.xao = !!v; AS.phien.clear(); luu(); return v ? 'Xáo trộn: bật' : 'Đọc theo thứ tự';
-      case 'chuong': a.chuong = !!v; luu(); return v ? 'Có tiếng báo trước câu' : 'Không có tiếng báo';
-      case 'ha': a.ha = !!v; luu(); return v ? 'Radio nhỏ xuống lúc đọc câu' : 'Radio giữ nguyên lúc đọc câu';
-      case 'muc': a.mucHa = v; apAmLuong(); luu(); return '';
-      case 'phut': a.giay = v * 60; AS.dem = Math.min(AS.dem, a.giay * 1000); luu(); return 'Cứ ' + v + ' phút nghe radio là một câu';
-      case 'giay': a.giay = v; AS.dem = Math.min(AS.dem, v * 1000); luu(); return 'Cứ ' + chuKhoang(v) + ' nghe radio là một câu';
-      case 'uuTien': a.uuTien = v; luu(); return '';
-    }
+  A.note = id => {
+    const n = noteTheoId(id);
+    if (!n) return '{}';
+    const o = { id: String(n.id), ten: n.ten, chu: n.chu, html: n.html, as: n.as, giong: n.giong, toc: n.toc, cao: n.cao, bao: n.bao, sua: ngayGio(n.sua),
+      soDong: cacDong(n.chu).length, soCau: n.cau.filter(cauCon).length, soDoan: n.doan.filter(cauCon).length, dang: false, chuDe: dsChuDeJson() };
+    if (n.as >= 0 && coChuDe(n.as)) o.tenAs = tenCD(n.as);
+    return JS(o);
+  };
+  A.taoNote = ten => String(noteTao(ten));
+  A.luuNote = (id, ten, chu) => noteSua(id, ten, chu, null);
+  A.luuNote2 = (id, ten, chu, html) => noteSua(id, ten, chu, html);
+  A.chonAnhNote = () => chonAnhNote();
+  A.ngheGhiNote = ma => ngheGhiNote(ma);
+  A.thoiNgheGhiNote = () => { thoiNgheNote(); doi('note'); };
+  A.dangNgheGhiNote = () => NOTE_NGHE.ma;
+  A.ghiNoteThanhAs = (noteId, ma, cd) => {
+    ghiNoteThanhAs(noteId, ma, +cd).then(r => { bao(r.bao); doi('note'); doi('anhsang'); });
+    return JS({ bao: '', id: '' });
+  };
+  A.xoaTepNote = ma => { if (ma === NOTE_NGHE.ma) thoiNgheNote(); noteXoaTep(ma); };
+  A.ghiChoNote = sua => {
+    if (!sua) { datChoNote(); return ''; }
+    moGhiNote(sua).then(r => { if (r) bao(r); });
     return '';
   };
-  A.chonTieng = ma => {
-    A_().tieng = ma; luu();
-    const t = TIENG.find(y => y[0] === ma);
-    if (t && !AS.doc) { auAs.src = 'assets/tiengbao/' + t[2] + '.wav'; auAs.volume = Math.max(0, Math.min(1, (S.tron.anhSang == null ? S.tron.radio : S.tron.anhSang) / 100)); auAs.play().catch(() => { }); }
-    return t ? 'Tiếng báo: ' + t[1] : '';
+  A.layGhiNote = () => { const s = GL.vuaNote; GL.vuaNote = ''; return s; };
+  A.mocDangNghe = () => mocDangNghe();
+  A.ngheMoc = s => ngheMoc(s);
+  A.dongBoNote = id => { const n = noteTheoId(id); if (n && n.as >= 0) dongBoNote(n.id); };
+  A.moNote = id => { if (noteTheoId(id) && NS().ganNhat !== +id) { NS().ganNhat = +id; luu(); } };
+  A.datAsNote = (id, cd, giu) => noteDatAs(id, +cd, !!+giu);
+  A.datGiongNote = (id, giong, toc, cao) => noteDatGiong(id, giong, +toc, +cao);
+  A.ngheThuNote = (id, chu) => { const n = noteTheoId(id); if (!n) return 'Không thấy note'; noiTts(chu || 'Xin chào, đây là giọng đọc của note này.', { giong: n.giong, toc: n.toc, cao: n.cao }); return 'Đang đọc thử'; };
+  A.docLaiNote = id => noteDocLai(id);
+  A.lamAnhSangDoan = (id, chu, cd) => noteLamDoan(id, chu, +cd);
+  A.xoaNote = (id, xoaCau) => noteXoa(id, !!+xoaCau);
+  A.datMoNote = m => { NS().mo = m === 'chu' ? 'chu' : 'gan'; luu(); };
+  A.chuyenGhiChuCu = () => noteChuyenGhiChuCu();
+  // tìm đài thế giới
+  A.timTheLoai = i => { if (i >= 0 && i < NHAN_TG.length) timTG(+i, null); };
+  A.timChu = q => { q = String(q || '').trim(); if (q) timTG(-1, q); };
+  A.ketQuaTim = () => {
+    const o = { dang: TIM.dang, loi: TIM.loi, theLoai: NHAN_TG };
+    if (TIM.cuoi) { o.hoi = TIM.cuoi.hoi; o.bo = TIM.cuoi.bo; o.ds = TIM.cuoi.dai.map(k => dongKenh(k, true)); }
+    return JS(o);
   };
-  A.dsCau = l => JS(tatCaCau().filter(x => x.l === +l).map(x => ({ id: x.id, chu: x.chu, giong: x.giong, ms: x.ms, tat: !!A_().tat[x.id], ghi: x.ghi, goc: x.goc })));
+  A.daoDai = id => {
+    const k = kenhTheoId(id);
+    if (!k || !laTG(k)) return 'Không thấy đài';
+    if (daiCo('k' + k.id)) { daiBoKenh(k.id); if (tgCo(k.id)) tgBo(k.id); return 'Đã bỏ "' + k.ten + '" khỏi màn đầu'; }
+    return tgCo(k.id) ? tgBo(k.id) : tgThem(k);
+  };
+  A.lenDauDai = id => tgLenDau(id);
+  // đã tải
+  A.daTai = () => {
+    const tong = S.tai.reduce((n, m) => n + (m.co || m.daTai || 0), 0);
+    const ds = S.tai.map(m => {
+      let mo = m.tenShow + (ngayHien(m.ngay) ? ' · ' + ngayHien(m.ngay) : '');
+      if (m.tt === XONG) mo += ' · ' + co(m.co || m.daTai);
+      else if (m.tt === DANG) mo += ' · đang tải ' + (phanTram(m) >= 0 ? phanTram(m) + '%' : co(m.daTai));
+      else if (m.tt === CHO) mo += ' · chờ tải';
+      else if (m.tt === DUNG) mo += ' · tạm dừng';
+      else if (m.tt === LOI_TAI) mo += ' · lỗi: ' + m.loi;
+      return { u: m.u, t: m.t, mo, tt: m.tt, phai: m.tt === XONG ? 'OFFLINE' : m.tt === DANG && phanTram(m) >= 0 ? phanTram(m) + '%' : '',
+        huy: m.dai < HUY_DAI.length ? HUY_DAI[m.dai] : 'TẢI', mau: mauDai(m.dai) };
+    });
+    return JS({ noi: 'Lưu trong bộ nhớ của Gadio trên iPhone · các tệp đã tải chiếm ' + co(tong) + ' · xoá dữ liệu trang web của Safari là mất', yt: [], wifi: true, ds, ghi: [], coGhi: '0 KB' });
+  };
+  A.phatDaTai = u => { const m = taiTheoUniq(u); if (!m || m.tt !== XONG) return; const c = SHOW_MAP[m.s] || { dai: m.dai, id: m.s, ten: m.tenShow, kenh: '', trang: '', nguon: '' }; moTap(c, ganTap(c, { u: m.u, t: m.t, a: m.a, q: m.q, ngay: m.ngay, giay: m.giay })); };
+  A.xoaTai = u => taiXoa(u);
+  A.xoaHetTai = () => { S.tai.slice().forEach(m => taiXoa(m.u)); };
+  A.dungTai = u => { const ac = DANG_TAI[u]; if (ac) ac.abort(); };
+  A.taiTiep = u => { const m = taiTheoUniq(u); if (!m || m.tt === XONG) return; m.tt = CHO; m.loi = ''; chayTai(m); doi('tai'); };
+  // sổ ghi chú khi nghe
+  let choGhi = null;
+  A.ghiChuMoi = () => { const m = ghiChuMoi(); choGhi = m; return JS({ nguon: m.trucTiep || m.uniq ? gcNguon(m) : 'Không nghe gì — ghi chú rời', ngay: gcNgay(m) }); };
+  A.luuGhiChu = chu => {
+    const m = choGhi || ghiChuMoi();
+    m.chu = String(chu || '');
+    if (!m.chu.trim()) return 'Chưa gõ gì — không lưu';
+    m.chu = m.chu.trim();
+    S.ghiChu.unshift(m); choGhi = null; luu();
+    log('Ghi chú mới');
+    return 'Đã lưu ghi chú';
+  };
+  A.ghiChu = () => JS(S.ghiChu.map(gcJson));
+  A.manDau = () => '';
+  A.ghiChuNgauNhien = () => S.ghiChu.length ? JS(gcJson(S.ghiChu[ngauNguyen(S.ghiChu.length)])) : '{}';
+  A.suaGhiChu = (id, chu) => { const m = S.ghiChu.find(x => String(x.id) === String(id)); if (!m) return 'Không thấy ghi chú'; if (!String(chu || '').trim()) return 'Ghi chú trống — muốn bỏ thì bấm Xoá'; m.chu = String(chu).trim(); m.luc = now(); luu(); return 'Đã sửa ghi chú'; };
+  A.xoaGhiChu = id => { const n = S.ghiChu.length; S.ghiChu = S.ghiChu.filter(x => String(x.id) !== String(id)); luu(); return n === S.ghiChu.length ? 'Không thấy ghi chú' : 'Đã xoá ghi chú'; };
+  A.ngheGhiChu = id => { const m = S.ghiChu.find(x => String(x.id) === String(id)); return m ? ngheMuc(m) : 'Không thấy ghi chú'; };
+  A.guiGhiChu = () => chiaSe('Ghi chú khi nghe — Gadio', 'GHI CHÚ KHI NGHE — Gadio (' + S.ghiChu.length + ' ghi chú)\n\n' + S.ghiChu.map(m => gcNgay(m) + ' · ' + gcNguon(m) + '\n' + m.chu).join('\n\n'));
+  A.soGhiChu = () => S.ghiChu.length;
+  // ánh sáng
+  A.anhSang = () => {
+    const a = A_();
+    const o = { bat: a.bat, tam: a.tam, tri: a.tri, phut: a.phut, giay: a.giay, khoangGiay: Math.floor(khoangMs() / 1000), khoang: chuKhoang(), xao: a.xao, ha: a.ha,
+      chuong: a.chuong, mucHa: a.mucHa, tieng: chuanTieng(a.tieng), cao: a.cao, uuTien: a.uuTien, uuTienToiDa: UU_TIEN_TOI_DA, dsTieng: TIENG,
+      coRieng: !!S.chuongRieng, soTam: soCau(TAM), soTri: soCau(TRI), chuDe: dsChuDeJson(), soDung: soCauDung(), conLai: conLaiMs(), conPhien: conTrongPhien(),
+      congBang: true, gocXoa: soGocDaXoa(), dangPhat: dangChay(), viec: VIEC, dongBo: { bat: false } };
+    if (S.chuongRieng) o.riengMs = S.chuongRieng.ms;
+    if (AS.doc) { o.docId = AS.doc.id; o.docChu = AS.doc.chu; o.docThu = AS.thu; o.docLai = AS.lai; }
+    if (AS.vua && theoIdCau(AS.vua.id)) o.vuaChu = AS.vua.chu;
+    return JS(o);
+  };
+  A.dsCau = l => {
+    l = +l;
+    return JS(cua(coChuDe(l) ? l : TAM).map(c => {
+      const x = { id: c.id, chu: c.chu, ms: c.ms, giong: c.giong, goc: !!c.goc, luot: luotCau(c.id) };
+      if (ghiAm(c)) x.ghi = true;
+      if (tatCau(c.id)) x.tat = true;
+      return x;
+    }));
+  };
+  A.datAnhSang = (khoa, gt) => {
+    const a = A_(), b = gt != 0;
+    let kq;
+    switch (khoa) {
+      case 'bat': a.bat = b; dem = 0; if (!b) dungCau(); kq = b ? 'Ánh sáng: BẬT — cứ ' + chuKhoang() + ' nghe radio là một câu' : 'Ánh sáng: TẮT'; break;
+      case 'tam': a.tam = b; kq = TEN_AS[TAM] + (b ? ': có' : ': bỏ'); break;
+      case 'tri': a.tri = b; kq = TEN_AS[TRI] + (b ? ': có' : ': bỏ'); break;
+      case 'phut': a.phut = chuanPhut(gt | 0); a.giay = 0; dem = 0; kq = 'Cứ ' + chuKhoang() + ' nghe radio là một câu'; break;
+      case 'giay': datKhoang(gt | 0); dem = 0; kq = 'Cứ ' + chuKhoang() + ' nghe radio là một câu'; break;
+      case 'xao': a.xao = b; kq = b ? 'Xáo trộn ngẫu nhiên: BẬT' : dsChuDe().length > 3 || soCau(CAO) > 0 ? 'Xáo trộn: TẮT — đọc theo thứ tự, các chủ đề xen kẽ' : 'Xáo trộn: TẮT — đọc theo thứ tự'; break;
+      case 'ha': a.ha = b; kq = b ? 'Lúc đọc câu: radio nhỏ xuống' : 'Lúc đọc câu: tiếng câu bằng tiếng radio'; break;
+      case 'muc': a.mucHa = Math.max(0, Math.min(100, gt | 0)); apAmLuong(); capAmNoi(); kq = 'Radio lúc đọc câu: ' + (a.mucHa <= 0 ? 'câm' : a.mucHa + '%'); break;
+      case 'uuTien': a.uuTien = Math.max(0, Math.min(UU_TIEN_TOI_DA, gt | 0)); kq = a.uuTien === 0 ? TEN_CAO + ': đọc ngang các câu khác' : TEN_CAO + ': chiếm ' + a.uuTien + '% lượt đọc'; break;
+      case 'chuong': a.chuong = b; kq = b ? 'Chuông định tâm: BẬT — chuông reo, 2 giây sau mới vào câu' : 'Chuông định tâm: TẮT — câu vào thẳng'; break;
+      default: return '';
+    }
+    luu();
+    return kq;
+  };
+  A.chonTieng = ma => { A_().tieng = chuanTieng(ma); A_().chuong = true; luu(); ngheTieng().then(r => { if (r) bao(r); }); return 'Tiếng báo trước câu: ' + tenTieng(A_().tieng); };
   A.ngheCau = id => {
-    const x = id ? tatCaCau().find(y => y.id === id) : chonCau();
-    if (!x) return 'Chưa có câu nào để đọc — chọn chủ đề hoặc thêm câu';
-    docCau(x, 'thu');
+    const c = !id ? bocCau() : theoIdCau(id);
+    if (!c) return 'Chưa có câu nào — bấm "Thêm câu"';
+    if (THU.mo) return 'Đang mở thư — đóng thư rồi nghe';
+    docAS(c, true, false);
     return '';
   };
   A.dungCau = () => dungCau();
-  A.ngheLaiCau = () => {
-    const id = AS.doc ? AS.doc.id : AS.vua && AS.vua.id;
-    const x = id && tatCaCau().find(y => y.id === id);
-    if (!x) return 'Chưa có câu nào vừa đọc';
-    docCau(x, 'lai');
-    return '';
-  };
-  A.datTatCau = (id, tat) => { if (+tat) A_().tat[id] = 1; else delete A_().tat[id]; luu(); return +tat ? 'Đã tắt câu này' : 'Đã bật lại câu này'; };
-  A.doiLoaiCau = id => {
-    const x = tatCaCau().find(y => y.id === id);
-    if (!x) return '';
-    return A.chuyenCau(id, x.l === 0 ? 1 : 0);
-  };
-  A.chuyenCau = (id, l) => {
-    l = +l;
-    const a = A_(), tu = a.cauTu.find(y => y.id === id);
-    if (tu) tu.l = l; else { a.chuyen = a.chuyen || {}; a.chuyen[id] = l; }
-    if (l === 1) a.tri = true;
-    luu();
-    return 'Đã chuyển sang ' + tenCD(l);
-  };
-  A.xoaCau = id => {
-    const a = A_(), i = a.cauTu.findIndex(y => y.id === id);
-    if (i >= 0) { const x = a.cauTu.splice(i, 1)[0]; if (x.ghi) tepXoa('cau:' + id); }
-    else if (a.xoaGoc.indexOf(id) < 0) a.xoaGoc.push(id);
-    luu();
-    return 'Đã xoá câu';
-  };
-  A.layLaiCauGoc = () => { const n = A_().xoaGoc.length; A_().xoaGoc = []; luu(); return 'Đã lấy lại ' + n + ' câu có sẵn'; };
-  A.themChuDe = ten => {
-    ten = String(ten || '').trim();
-    if (!ten) return JS({ bao: 'Chưa gõ tên chủ đề' });
-    if (chuDe().some(c => c.ten.toLowerCase() === ten.toLowerCase())) return JS({ bao: 'Đã có chủ đề tên này' });
-    const a = A_(), id = Math.max(1, ...a.chuDe.map(c => c.id)) + 1;
-    a.chuDe.push({ id, ten, bat: true }); luu();
-    return JS({ bao: 'Đã thêm chủ đề ' + ten, id });
-  };
-  A.doiTenChuDe = (id, ten) => { const c = A_().chuDe.find(y => y.id === +id); ten = String(ten || '').trim(); if (!c || !ten) return 'Chưa gõ tên'; c.ten = ten; luu(); return 'Đã đổi tên chủ đề'; };
-  A.xoaChuDe = (id, xoa) => {
-    const a = A_(); id = +id;
-    if (+xoa) { a.cauTu.filter(x => x.l === id && x.ghi).forEach(x => tepXoa('cau:' + x.id)); a.cauTu = a.cauTu.filter(x => x.l !== id); }
-    else a.cauTu.forEach(x => { if (x.l === id) x.l = 0; });
-    if (a.chuyen) Object.keys(a.chuyen).forEach(k => { if (a.chuyen[k] === id) a.chuyen[k] = 0; });
-    a.chuDe = a.chuDe.filter(c => c.id !== id); luu();
-    return 'Đã xoá chủ đề';
-  };
-  A.batChuDe = (id, bat) => {
-    id = +id;
-    if (id === 0) A_().tam = !!+bat; else if (id === 1) A_().tri = !!+bat;
-    else { const c = A_().chuDe.find(y => y.id === id); if (c) c.bat = !!+bat; }
-    luu();
-    return +bat ? 'Đã bật chủ đề' : 'Đã tắt chủ đề';
-  };
-  A.soCauGoi = () => 0;
-  A.chonGoiCau = () => bao('Bản iPhone chưa nạp được gói câu .zip — dùng "+ Thêm câu" để dán câu vào');
+  A.ngheLaiCau = () => ngheLaiCau();
+  A.xoaCau = id => { if (AS.doc && AS.doc.id === id) dungCau(); return xoaCauAS(id) == null ? 'Không thấy câu' : 'Đã xoá câu'; };
+  A.doiLoaiCau = id => { if (!doiLoaiCau(id)) return 'Không thấy câu'; const c = theoIdCau(id); return 'Đã chuyển sang ' + (c ? tenCD(c.loai) : 'loại kia'); };
+  A.datTatCau = (id, tat) => datTatCau(id, !!+tat) ? (+tat ? 'Đã tắt câu này' : 'Đã bật lại câu này') : 'Không thấy câu';
   A.dongBo = () => JS({ bat: false });
   A.datDongBo = () => '';
-  A.dongBoNgay = () => '';
-
-  // Ghi âm lời nhắc
-  A.ghiLoi = () => JS({ tt: GL.tt, nghe: GL.nghe, tuChoi: GL.tuChoi, quyen: GL.quyen, bao: GL.bao, dai: GL.dai, ms: GL.ms, muc: GL.muc, toiDa: TOI_DA });
-  A.batGhiLoi = () => { batGhiLoi(); return 'Đang mở micro…'; };
-  A.dungGhiLoi = () => dungGhiLoi();
-  A.ngheLaiGhi = () => {
-    if (!GL.blob) return 'Chưa có bản ghi';
-    if (!GL.url) GL.url = URL.createObjectURL(GL.blob);
-    GL.nghe = true;
-    phatTep(auAs, GL.url).then(() => { GL.nghe = false; doi('ghiloi'); });
-    return '';
+  A.dongBoNgay = () => 'Bản iPhone chưa đồng bộ được với máy khác';
+  A.chuyenCau = (id, l) => { l = +l; if (!coChuDe(l)) return 'Chủ đề này không còn'; return doiLoaiCau(id, l) ? 'Đã chuyển sang ' + tenCD(l) : 'Không thấy câu'; };
+  A.batChuDe = (id, gt) => datBatChuDe(+id, gt != 0) ? tenCD(+id) + (gt != 0 ? ': có' : ': bỏ') : 'Chủ đề này không còn';
+  A.themChuDe = ten => { const id = themChuDe(ten); return JS({ id, bao: id >= 2 ? 'Đã tạo chủ đề ' + tenCD(id) : loiChuDe(id) }); };
+  A.doiTenChuDe = (id, ten) => { id = +id; if (coSan(id)) return tenCD(id) + ' là mục có sẵn, giữ tên'; const r = doiTenChuDe(id, ten); return r ? loiChuDe(r) : 'Đã đổi tên: ' + tenCD(id); };
+  A.xoaChuDe = (id, xoa) => {
+    id = +id;
+    if (id < 2 || coSan(id) || !coChuDe(id)) return 'Không xoá được chủ đề có sẵn';
+    const ten = tenCD(id);
+    if (AS.doc && AS.doc.loai === id) dungCau();
+    const n = xoaChuDe(id, !!+xoa);
+    if (n < 0) return 'Không thấy chủ đề';
+    return n === 0 ? 'Đã xoá chủ đề ' + ten : 'Đã xoá chủ đề ' + ten + (+xoa ? ' và ' + n + ' câu trong đó' : ' · ' + n + ' câu chuyển về ' + TEN_AS[TAM]);
   };
-  A.thoiNgheGhi = () => { auAs.pause(); GL.nghe = false; doi('ghiloi'); };
-  A.luuGhiLoi = (l, chu) => { luuGhiLoi(+l, chu); return ''; };
-  A.boGhiLoi = () => { GL.blob = null; GL.tt = 0; GL.bao = ''; doi('ghiloi'); };
-  A.roiGhiLoi = () => roiGhiLoi();
-
-  // Thêm câu + giọng đọc
-  A.soatCau = chu => JS(soatCau(chu));
+  A.layLaiCauGoc = () => 'Đã lấy lại ' + layLaiGoc() + ' câu có sẵn đã xoá';
+  A.chonGoiCau = () => bao('Bản iPhone chưa nạp được gói câu .zip — dùng "Thêm câu" để dán câu vào');
+  A.soCauGoi = () => 0;
+  A.napGoiTep = () => '';
+  // ghi âm lời nhắc
+  A.ghiLoi = () => JS({ tt: GL.tt, ms: GL.msGhi, muc: GL.muc, dai: daiGhi(), nghe: GL.dangNghe, bao: GL.bao, quyen: GL.quyen !== false, tuChoi: GL.tuChoi,
+    toiDa: toiDaGhi(), cho: GL.choChuong, note: GL.choNote, docTep: GL.docTep, chon: chonMs() });
+  A.batGhiLoi = () => { batGhi(); return GL.tt === GR_GHI ? 'Đang mở micro…' : GL.tt === GR_LUU ? 'Đang lưu bản vừa ghi — chờ chút' : 'Đang mở micro…'; };
+  A.dungGhiLoi = () => dungGhiLoi();
+  A.ngheLaiGhi = () => ngheLaiGhi();
+  A.thoiNgheGhi = () => thoiNgheGhi();
+  A.luuGhiLoi = (l, chu) => luuGhiLoi(+l, chu);
+  A.boGhiLoi = () => boGhi();
+  A.ghiSong = cot => songGhi(+cot);
+  A.ghiCat = (a, b) => datCat(+a, +b);
+  A.ghiCho = chuong => datCho(!!chuong);
+  A.ghiChonTep = () => ghiChonTep();
+  A.moChuongRieng = () => { moChuong().then(r => { if (r) bao(r); }); return ''; };
+  A.xoaChuongRieng = () => { quenUrl('chuong-rieng'); tepXoa('chuong-rieng'); delete S.chuongRieng; if (A_().tieng === MA_RIENG) A_().tieng = 'chuong'; luu(); return 'Đã xoá chuông riêng — trở lại Chuông tỉnh thức'; };
+  A.roiGhiLoi = () => roiGhi();
+  A.thuChonTep = () => '';
+  A.thuGhiTep = () => '';
+  // ghi âm đài trực tiếp: trình duyệt không thu được luồng của đài
+  const KHONG_GHI = 'Trên iPhone chưa ghi âm được đài trực tiếp — trình duyệt không cho thu luồng của đài';
+  A.batGhi = () => KHONG_GHI;
+  A.dungGhi = () => '';
+  A.phatGhi = () => 'Không thấy bản ghi';
+  A.xoaGhi = () => 'Không thấy bản ghi';
+  A.catGhiRadio = () => { setTimeout(() => { try { RB.catGhiXong(KHONG_GHI); } catch (x) { } }, 10); };
+  A.ngheGhiTu = () => 'Không thấy bản ghi';
+  A.ngheGhiDung = () => { };
+  A.veKenhTrucTiep = id => { const k = kenhTheoId(id); if (k) moKenh(k); };
+  // giọng đọc
   A.giong = tatCa => {
     napGiong();
     const viet = GIONGS.filter(v => /^vi/i.test(v.lang));
-    const ds = (tatCa ? GIONGS : viet).map(v => ({ ten: v.name, ngonNgu: v.lang, mang: !v.localService, chon: S.giong.ten === v.name }));
-    return JS({
-      tt: window.speechSynthesis ? 2 : 3, loi: window.speechSynthesis ? '' : 'Trình duyệt này không có máy đọc chữ',
-      mays: window.speechSynthesis ? [{ goi: 'ios', ten: 'Giọng đọc của iPhone', macDinh: true }] : [], mayThat: 'ios', tenMayThat: 'Giọng đọc của iPhone',
-      soViet: viet.length, giongs: ds, coChon: !!S.giong.ten, soKhac: GIONGS.length - viet.length, toc: S.giong.toc, cao: S.giong.cao, giong: S.giong.ten,
-      viec: VIEC, nguon: [{ i: 0, ten: 'Tải giọng tiếng Việt cho iPhone', mo: 'Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › Tiếng Việt › tải giọng Linh (bản Nâng cao nghe tự nhiên hơn).', cach: 'Tải xong quay lại đây, giọng mới tự hiện.', daCai: viet.length > 0, goi: 'ios' }]
-    });
+    const ds = (tatCa ? GIONGS : viet).map(v => ({ ten: v.name, ngonNgu: v.lang, viet: /^vi/i.test(v.lang), chon: S.giong.ten === v.name }));
+    return JS({ tt: window.speechSynthesis ? 2 : 3, loi: window.speechSynthesis ? '' : 'Trình duyệt này không có máy đọc chữ', may: 'ios', giong: S.giong.ten, toc: S.giong.toc, cao: S.giong.cao,
+      macDinh: 'ios', tenMacDinh: 'Giọng đọc của iPhone', mays: window.speechSynthesis ? [{ goi: 'ios', ten: 'Giọng đọc của iPhone', macDinh: true }] : [],
+      mayThat: 'ios', tenMayThat: 'Giọng đọc của iPhone', soViet: viet.length, giongs: ds, coChon: !!S.giong.ten, soKhac: GIONGS.length - viet.length, viec: VIEC,
+      nguon: [{ i: 0, ten: 'Tải giọng tiếng Việt cho iPhone', mo: 'Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › Tiếng Việt › tải giọng Linh (bản Nâng cao nghe tự nhiên hơn).', cach: 'Tải xong quay lại đây, giọng mới tự hiện.', daCai: viet.length > 0, goi: 'ios' }] });
   };
+  A.nhaGiong = () => { };
   A.chonMay = () => 'Đang dùng giọng đọc của iPhone';
   A.chonGiong = ten => { S.giong.ten = ten || ''; luu(); };
-  A.datGiong = (k, v) => { S.giong[k] = +v; luu(); };
-  A.ngheThuGiong = (ten, cau) => {
-    const cu = S.giong.ten; S.giong.ten = ten || '';
-    noiChu(cau || 'Xin chào, đây là giọng đọc câu ánh sáng của bạn.');
-    S.giong.ten = cu || ten || '';
-    return 'Đang đọc thử';
-  };
-  A.thoiGiong = () => { if (window.speechSynthesis) speechSynthesis.cancel(); };
-  A.nhaGiong = () => { };
-  A.luuCau = (l, chu) => {
-    const s = soatCau(chu);
-    if (!s.moi) return 'Không có câu mới để lưu';
-    s.cau.forEach((c, i) => A_().cauTu.push({ id: 't' + now() + '_' + i, l: +l, chu: c }));
-    if (+l === 1) A_().tri = true;
-    luu();
-    VIEC.dang = false; VIEC.xong = s.moi; VIEC.tong = s.moi; VIEC.hong = false; VIEC.bao = 'Đã lưu ' + s.moi + ' câu vào ' + tenCD(+l) + ' — lúc phát, iPhone đọc bằng giọng đã chọn';
-    setTimeout(() => doi('giong'), 50);
-    return VIEC.bao;
-  };
+  A.datGiong = (k, pt) => { pt = Math.max(50, Math.min(200, pt | 0)); if (k === 'cao') S.giong.cao = pt; else S.giong.toc = pt; luu(); };
+  A.ngheThuGiong = (ten, chu) => { noiTts(chu || 'Xin chào, đây là giọng đọc câu ánh sáng của bạn.', { giong: ten || S.giong.ten }); return 'Đang đọc thử'; };
+  A.thoiGiong = () => { if (window.speechSynthesis && !AS.doc) speechSynthesis.cancel(); };
+  A.soatCau = chu => { const s = soatAS(chu); return JS({ moi: s.moi.length, trung: s.trung, daiQua: s.daiQua, cau: s.moi.slice(0, 50) }); };
+  A.luuCau = (l, chu) => luuTts(coChuDe(+l) ? +l : TAM, chu);
   A.huyLuuCau = () => { VIEC.dang = false; };
   A.moCaiDatGiong = () => bao('Mở Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói');
   A.taiDuLieuGiong = () => bao('Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › Tiếng Việt');
   A.moApp = () => bao('Mở Cài đặt của iPhone để tải giọng');
   A.moNguonGiong = () => bao('Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › Tiếng Việt › Linh');
+  A.moQuyenApp = () => bao('Vào Cài đặt của iPhone › Safari › Micro để cho phép');
+  // bổ sung, nhật ký
+  A.luuBoSung = (man, chu) => { if (!String(chu || '').trim()) return 'Chưa gõ gì'; S.boSung.push({ man, chu: String(chu).trim(), luc: now() }); luu(); return 'Đã lưu vào sổ Bổ sung tính năng'; };
+  A.soBoSung = () => S.boSung.length;
+  A.guiBoSung = () => chiaSe('Bổ sung tính năng — Gadio', S.boSung.map(x => '• [' + x.man + '] ' + x.chu + ' (' + ngayDu(x.luc) + ')').join('\n'));
+  A.nhatKy = () => 'Gadio ' + PHIEN_BAN + '\nMạng: ' + (navigator.onLine ? 'có' : 'KHÔNG') + '\nTrình phát: ' + trangThaiNgan() + '\n' + navigator.userAgent + '\n\n' + NHAT.join('\n');
+  A.guiNhatKy = () => chiaSe('Nhật ký Gadio', A.nhatKy());
 
-  window.App = new Proxy(A, {
-    get(t, k) {
-      if (k in t) return t[k];
-      return function () { log('Chưa có hàm App.' + String(k)); return ''; };
-    }
-  });
+  window.App = A;
 
   // vùng tai thỏ / thanh home của iPhone
   function capVien() {
@@ -1561,5 +2866,7 @@
   }
   window.addEventListener('load', capVien);
   window.addEventListener('orientationchange', () => setTimeout(capVien, 300));
-  window.GADIO_NOI_BO = { S, P, EP, AS, NOI, log };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { RB.hienLai(); } catch (x) { } } });
+  log('Gadio ' + PHIEN_BAN + ' mở');
+  window.GADIO_NOI_BO = { S, P, EP, AS, NOI, GL, log };
 })();

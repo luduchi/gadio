@@ -106,7 +106,7 @@ async function capRss(sh) {
 const VOV = 'https://vovlive.vn';
 const TAI_RE = /https?:\/\/[^"'\s<>()\\]+?\.(?:mp3|m4a|aac|mp4)(?:\?[^"'\s<>()\\]*)?/gi;
 let daGhiDo = 0;
-function ghiDo(ten, chu) { if (daGhiDo++ < 12) fs.writeFileSync(path.join(thuMucDo, ten), String(chu).slice(0, 400000)); }
+function ghiDo(ten, chu) { if (process.env.GADIO_DO && daGhiDo++ < 12) fs.writeFileSync(path.join(thuMucDo, ten), String(chu).slice(0, 400000)); }
 function tapTuTrang(html) {
   // tìm các tập dạng /ten-tap-f12345.html cùng tiêu đề gần đó
   const ds = new Map();
@@ -122,7 +122,6 @@ function tapTuTrang(html) {
 }
 function ngayTuTep(a) { const m = /\/(20\d\d)\/(\d\d)\/(\d\d)\//.exec(a || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; }
 async function capVov(sh) {
-  if (sh.id.startsWith('vovplus:')) return capVovPlus(sh);
   const cu = docCu(sh.s);
   const daCo = new Map((cu ? cu.ds : []).map(x => [x.u, x]));
   const html = await lay(VOV + sh.id);
@@ -144,20 +143,56 @@ async function capVov(sh) {
   }
   return ghi(sh.s, ds.concat([...daCo.values()].filter(x => !ds.some(y => y.u === x.u))), tap.length);
 }
+// VOV+ (VovPlus.java): vov-api.vov.vn/api/podcast?chanel=<kênh>&page=<n>&limit=20, gom theo chuyên mục
+const VP_TRANG = 15;
+const vpCache = {};
+function vpKhoa(x, kenh) {
+  if (kenh === 'vovvn') {
+    let k = '';
+    (x.category_sub || []).forEach(o => { if (typeof o === 'string' && o.toUpperCase() !== 'PODCAST') k = o.trim(); });
+    return k;
+  }
+  const sm = x.sm_url || '', p = sm.indexOf('/podcast/');
+  if (p < 0) return '';
+  const sau = sm.slice(p + 9), g = sau.indexOf('/');
+  return g > 0 ? sau.slice(0, g) : '';
+}
+async function vpKenh(kenh) {
+  if (vpCache[kenh]) return vpCache[kenh];
+  const ds = [];
+  for (let p = 1; p <= VP_TRANG; p++) {
+    let j;
+    try { j = await lay('https://vov-api.vov.vn/api/podcast?chanel=' + kenh + '&page=' + p + '&limit=20', 'json'); }
+    catch (e) { console.log('  VOV+ ' + kenh + ' trang ' + p + ' hỏng: ' + e.message); break; }
+    const data = j.data || [];
+    for (const x of data) {
+      const url = x.audio_url || '', sm = x.sm_url || '';
+      if (!/\.mp3$/i.test(url) || sm.indexOf('/video/') >= 0) continue;
+      const t = giaiMa(x.tm_X3b_vi_title || '');
+      if (!t) continue;
+      const ts = Date.parse(x.ds_published_date || '') || 0;
+      const giay = Math.round((x.duration || 0) / 1000);
+      ds.push({ u: 'podvp' + kenh + (x.its_nid || 0), a: url, t, ts, mo: ngayChu(ts) + (giay ? ' · ' + thoiLuong(giay) : ''), khoa: vpKhoa(x, kenh) });
+    }
+    const tong = ((j.pagination || {}).totalPages) || 1;
+    if (p >= tong || !data.length) break;
+  }
+  return (vpCache[kenh] = ds);
+}
 async function capVovPlus(sh) {
-  // vovplus:<kênh>:<chuyên mục> — thử lấy từ API podcast của vovlive.vn
-  const [, kenh] = sh.id.split(':');
-  const j = await lay(VOV + '/api/podcast?chanel=' + encodeURIComponent(kenh), 'text');
-  ghiDo('vovplus-' + kenh + '.json', j);
-  return 0;
+  const g = sh.trang.slice('vovplus:'.length), i = g.indexOf(':');
+  const kenh = i < 0 ? g : g.slice(0, i), khoa = i < 0 ? '' : g.slice(i + 1);
+  const tat = await vpKenh(kenh);
+  const ds = tat.filter(x => !khoa || x.khoa === khoa).slice(0, 40).map(({ khoa, ...x }) => x);
+  return ghi(sh.s, ds, ds.length);
 }
 
 /* ---------- Chạy ---------- */
 const bd = Date.now();
-const nhom = { voh: [], vov: [], rss: [] };
+const nhom = { voh: [], vov: [], rss: [], vovplus: [] };
 SHOW.forEach(x => { if (!chiLoai || x.nguon === chiLoai) nhom[x.nguon].push(x); });
 const tom = {};
-for (const [loai, fn, song] of [['rss', capRss, 4], ['vov', capVov, 3], ['voh', capVoh, 8]]) {
+for (const [loai, fn, song] of [['rss', capRss, 4], ['vovplus', capVovPlus, 1], ['vov', capVov, 3], ['voh', capVoh, 8]]) {
   let ds = nhom[loai];
   if (gioiHan) ds = ds.slice(0, gioiHan);
   ds = ds.slice().sort((a, b) => (docCu(a.s) ? 1 : 0) - (docCu(b.s) ? 1 : 0));

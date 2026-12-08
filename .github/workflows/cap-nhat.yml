@@ -31,7 +31,7 @@ jobs:
         run: |
           git config user.name "gadio-bot"
           git config user.email "gadio-bot@users.noreply.github.com"
-          git add data/ep data/debug data/cap-nhat.json
+          git add data/ep data/cap-nhat.json
           git diff --cached --quiet && exit 0
           git commit -m "Cập nhật danh sách tập $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
