@@ -1,21 +1,26 @@
 {
- "luc": 1796630335765,
- "giay": 28,
+ "luc": 1796692820651,
+ "giay": 101,
  "tom": {
   "rss": {
    "show": 14,
    "coTap": 14,
    "tap": 655
   },
+  "vovplus": {
+   "show": 13,
+   "coTap": 13,
+   "tap": 403
+  },
   "vov": {
-   "show": 48,
+   "show": 35,
    "coTap": 34,
    "tap": 797
   },
   "voh": {
    "show": 269,
    "coTap": 269,
-   "tap": 5028
+   "tap": 5050
   }
  }
 }
