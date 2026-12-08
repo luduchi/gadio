@@ -199,6 +199,24 @@
     return ytDao(kh) ? '1' : '0';
   };
   A.coYt = () => false;
+  /* Sao lưu · chuyển máy (phần lõi ở 85-saoluu.js) */
+  A.coSaoLuu = () => true;
+  A.saoLuuTin = () => JS(tinSL());
+  A.saoLuuTT = () => JS(ttSL());
+  A.saoLuuDaXem = () => { if (SL.xong) SL.viec = ''; };
+  A.saoLuuNgay = (ghiDai, taiVe) => batDauSaoLuu('sao', !!taiVe && taiVe !== 'false');
+  A.saoLuuChon = (ghiDai, taiVe) => batDauSaoLuu('sao', !!taiVe && taiVe !== 'false');
+  A.saoLuuGui = (ghiDai, taiVe) => batDauSaoLuu('gui', !!taiVe && taiVe !== 'false');
+  A.saoLuuMoGui = () => guiFileSL();
+  A.khoiPhucChon = () => chonKhoiPhuc();
+  A.saoLuuDs = () => '[]';
+  A.khoiPhucTu = () => chonKhoiPhuc();
+  A.saoLuuXinQuyen = () => { };
+  A.khoiPhucLam = () => lamKhoiPhuc();
+  A.baoKhoiPhuc = () => baoKhoiPhuc();
+  A.tuSaoLuu = () => bao('Trang web không tự ghi tệp được — nhớ bấm Sao lưu thỉnh thoảng nha');
+  A.luuRieng = () => { };
+  A.chepRiengNgay = () => { };
   /* ▶ Radio — CauYt / SoYt (phần lõi ở 25-yt.js) */
   A.ytChinh = () => JS(chinhYtJson());
   A.ytHieu = q => {
@@ -499,8 +517,17 @@
     return n === 0 ? 'Đã xoá chủ đề ' + ten : 'Đã xoá chủ đề ' + ten + (+xoa ? ' và ' + n + ' câu trong đó' : ' · ' + n + ' câu chuyển về ' + TEN_AS[TAM]);
   };
   A.layLaiCauGoc = () => 'Đã lấy lại ' + layLaiGoc() + ' câu có sẵn đã xoá';
-  A.chonGoiCau = () => bao('Bản iPhone chưa nạp được gói câu .zip — dùng "Thêm câu" để dán câu vào');
-  A.soCauGoi = () => 0;
+  A.chonGoiCau = () => {
+    chonTep('.zip,application/zip,application/x-zip-compressed,application/octet-stream').then(async f => {
+      if (!f) return;
+      bao('Đang nạp gói…');
+      let r;
+      try { r = await napGoi(f); } catch (e) { r = 'Không nạp được gói: ' + (e && e.message || e); log('Ánh sáng: nạp gói hỏng — ' + (e && e.message)); }
+      try { RB.toi && RB.toi('anhsang'); } catch (x) { }
+      doi('anhsang'); bao(r);
+    });
+  };
+  A.soCauGoi = () => soCauGoi();
   A.napGoiTep = () => '';
   // ghi âm lời nhắc
   A.ghiLoi = () => JS({ tt: GL.tt, ms: GL.msGhi, muc: GL.muc, dai: daiGhi(), nghe: GL.dangNghe, bao: GL.bao, quyen: GL.quyen !== false, tuChoi: GL.tuChoi,

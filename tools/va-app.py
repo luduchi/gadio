@@ -17,6 +17,20 @@ VA = [
     # ▶ Radio không tải về máy được trên iPhone
     ("""if (!p.live && (p.uniq || p.ytBai)) h += '<button id="nutTai"></button>';""",
      """if (!p.live && p.uniq) h += '<button id="nutTai"></button>';"""),
+    # Sao lưu: nút lưu / gửi tệp vừa làm (iPhone cần người bấm mới mở được bảng gửi)
+    ("""    h += '<div id="slTien"></div>';\n""",
+     """    h += '<div id="slTien"></div>';\n    if (t.choGui) h += '<div class="hang"><button class="nut dam" data-hd="slGuiNgay">' + IC.gui + 'Lưu / gửi tệp vừa làm</button></div>';\n"""),
+    ("""      case 'slChon': if (!banSL())""", """      case 'slGuiNgay': A.saoLuuMoGui(); break;\n      case 'slChon': if (!banSL())"""),
+    # Sao lưu: trang web không tự sao lưu, không chép ghi âm ra ngoài được — ẩn hai mục đó
+    ("""    h += muc('TỰ SAO LƯU');""", """    if (t.coTu !== false) {\n    h += muc('TỰ SAO LƯU');"""),
+    ("""    h += muc('KHÔI PHỤC · CHUYỂN MÁY');""", """    } // hết mục tự sao lưu (iPhone ẩn)\n    h += muc('KHÔI PHỤC · CHUYỂN MÁY');"""),
+    ("""    h += muc('GHI ÂM LƯU RIÊNG');""", """    if (t.coTu !== false) {\n    h += muc('GHI ÂM LƯU RIÊNG');"""),
+    ("""      h += '<p class="ghi">Muốn app nhẹ bớt: chép ra rồi xoá bớt bản ghi cũ trong app — bản ở ngoài vẫn còn.</p>';\n    }\n""",
+     """      h += '<p class="ghi">Muốn app nhẹ bớt: chép ra rồi xoá bớt bản ghi cũ trong app — bản ở ngoài vẫn còn.</p>';\n    }\n    } // hết mục ghi âm lưu riêng (iPhone ẩn)\n"""),
+    ("""    h += '<p class="ghi">“Sao lưu vào máy” cất tệp ở <b>' + e(t.noiSao || '') + '</b> — gỡ app vẫn còn. Đổi máy: “Gửi đi” qua Zalo, Gmail, Drive… '
+      + 'rồi trên máy mới mở tệp đó bằng Gadio (hoặc vào đây bấm Khôi phục).</p>';""",
+     """    h += '<p class="ghi">“Sao lưu vào máy” tải tệp .zip về <b>' + e(t.noiSao || '') + '</b> — xoá dữ liệu Safari vẫn còn tệp. Nên sao lưu thỉnh thoảng, nhất là trước khi đổi máy. '
+      + 'Đổi máy: “Gửi đi” qua Zalo, Gmail, Drive… rồi trên máy mới mở Gadio, vào đây bấm Khôi phục và chọn tệp đó.</p>';"""),
 ]
 
 loi = 0

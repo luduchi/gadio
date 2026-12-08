@@ -335,6 +335,7 @@
     }
   }
   async function docCauRieng(c) {
+    if (c.goc && c.tep === 'goi') { const u = await urlTep('goi:' + c.id).catch(() => ''); return u ? phatTep(auAs, u, amAS()) : { xong: false, ms: 0 }; }
     if (c.goc) return phatTep(auAs, 'assets/anhsang/' + c.id + '.m4a', amAS());
     if (c.tep === 'idb' || ghiAm(c)) {
       const url = await urlTep('cau:' + c.id).catch(() => '');

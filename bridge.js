@@ -1915,6 +1915,7 @@
     }
   }
   async function docCauRieng(c) {
+    if (c.goc && c.tep === 'goi') { const u = await urlTep('goi:' + c.id).catch(() => ''); return u ? phatTep(auAs, u, amAS()) : { xong: false, ms: 0 }; }
     if (c.goc) return phatTep(auAs, 'assets/anhsang/' + c.id + '.m4a', amAS());
     if (c.tep === 'idb' || ghiAm(c)) {
       const url = await urlTep('cau:' + c.id).catch(() => '');
@@ -2023,6 +2024,226 @@
     log('Ánh sáng: lưu ' + s.moi.length + ' câu vào ' + tenCD(loai));
     setTimeout(() => { doi('giong'); doi('anhsang'); }, 30);
     return 'Đang đọc + lưu ' + s.moi.length + ' câu…';
+  }
+
+  /* ---------- Tệp .zip: đọc (gói câu, bản sao lưu) và ghi (bản sao lưu) ---------- */
+  const CRC_BANG = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_BANG[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  const utf8 = s => new TextEncoder().encode(s);
+  const chuTuU8 = u8 => new TextDecoder('utf-8').decode(u8);
+
+  /* tep: [{ ten, du: Uint8Array | Blob }] → Blob .zip (không nén: tiếng, ảnh vốn đã nén sẵn) */
+  async function lamZip(tep, tienDo) {
+    const phan = [], trungTam = [];
+    let vt = 0, xong = 0;
+    const d = new Date(), gioDos = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+      ngayDos = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const t of tep) {
+      const du = t.du instanceof Uint8Array ? t.du : new Uint8Array(await t.du.arrayBuffer());
+      const ten = utf8(t.ten), crc = crc32(du);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, gioDos, true); h.setUint16(12, ngayDos, true); h.setUint32(14, crc, true);
+      h.setUint32(18, du.length, true); h.setUint32(22, du.length, true); h.setUint16(26, ten.length, true); h.setUint16(28, 0, true);
+      phan.push(h.buffer, ten, du);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, gioDos, true); c.setUint16(14, ngayDos, true); c.setUint32(16, crc, true); c.setUint32(20, du.length, true); c.setUint32(24, du.length, true);
+      c.setUint16(28, ten.length, true); c.setUint32(42, vt, true);
+      trungTam.push(c.buffer, ten);
+      vt += 30 + ten.length + du.length;
+      xong++;
+      if (tienDo) tienDo(xong, tep.length);
+    }
+    let coTT = 0;
+    trungTam.forEach(x => { coTT += x.byteLength; });
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, tep.length, true); e.setUint16(10, tep.length, true);
+    e.setUint32(12, coTT, true); e.setUint32(16, vt, true);
+    return new Blob([...phan, ...trungTam, e.buffer], { type: 'application/zip' });
+  }
+
+  async function docZip(blob) {
+    const co = blob.size;
+    if (co < 22) throw new Error('tệp không phải .zip');
+    const duoi = new Uint8Array(await blob.slice(Math.max(0, co - 65558)).arrayBuffer());
+    let e = -1;
+    for (let i = duoi.length - 22; i >= 0; i--) if (duoi[i] === 0x50 && duoi[i + 1] === 0x4b && duoi[i + 2] === 5 && duoi[i + 3] === 6) { e = i; break; }
+    if (e < 0) throw new Error('tệp không phải .zip');
+    const ev = new DataView(duoi.buffer, e);
+    const so = ev.getUint16(10, true), coTT = ev.getUint32(12, true), dauTT = ev.getUint32(16, true);
+    if (dauTT === 0xFFFFFFFF) throw new Error('tệp .zip quá lớn');
+    const tt = new Uint8Array(await blob.slice(dauTT, dauTT + coTT).arrayBuffer());
+    const dv = new DataView(tt.buffer);
+    const ds = [];
+    let p = 0;
+    for (let i = 0; i < so && p + 46 <= tt.length; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const cach = dv.getUint16(p + 10, true), nen = dv.getUint32(p + 20, true), goc = dv.getUint32(p + 24, true);
+      const n = dv.getUint16(p + 28, true), x = dv.getUint16(p + 30, true), k = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      const ten = chuTuU8(tt.subarray(p + 46, p + 46 + n)).replace(/\\/g, '/');
+      if (!ten.endsWith('/')) ds.push({ ten, cach, nen, goc, off });
+      p += 46 + n + x + k;
+    }
+    async function doc(m) {
+      const h = new DataView(await blob.slice(m.off, m.off + 30).arrayBuffer());
+      if (h.getUint32(0, true) !== 0x04034b50) throw new Error('tệp .zip hỏng');
+      const bd = m.off + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+      const phan = blob.slice(bd, bd + m.nen);
+      if (m.cach === 0) return new Uint8Array(await phan.arrayBuffer());
+      if (m.cach !== 8) throw new Error('kiểu nén lạ trong .zip');
+      if (typeof DecompressionStream === 'undefined') throw new Error('iPhone cần iOS 16.4 trở lên để mở tệp .zip nén');
+      const s = phan.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(s).arrayBuffer());
+    }
+    return { ds, doc };
+  }
+
+  /* ---------- Nạp gói câu ánh sáng (NapGoi + AnhSang.napGoi) ---------- */
+  const DUOI_TIENG = ['.m4a', '.mp3', '.aac', '.wav', '.ogg'];
+  const KIEU_TIENG = { '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
+  const TRAN_TEP_GOI = 60 << 20, TRAN_TONG_GOI = 400 << 20, TRAN_TXT_GOI = 2 << 20;
+  md('goi', { tam: {}, tri: {}, chuDe: {}, duoi: {} });
+  const tenHopLe = t => !!t && t.length >= 5 && t.length <= 80 && t[0] !== '.' && /^[A-Za-z0-9_.-]+$/.test(t) && t.indexOf('..') < 0;
+  const duoiTieng = t => DUOI_TIENG.find(d => t.toLowerCase().endsWith(d)) || null;
+  const maHopLe = m => !!m && m.length <= 40 && m.indexOf('.') < 0 && tenHopLe(m + '.txt');
+  function docDsGoi(s) {
+    const m = {};
+    if (!s) return m;
+    s.replace(/^﻿/, '').split('\n').forEach(d => {
+      if (d.startsWith('#')) return;
+      const f = d.replace(/\r$/, '').split('\t');
+      if (f.length < 3 || !maHopLe(f[0]) || !f[2].trim()) return;
+      m[f[0]] = [parseInt(f[1], 10) || 0, f[2].trim()];
+    });
+    return m;
+  }
+  function docChuDeGoi(s) {
+    const m = {};
+    if (!s) return m;
+    s.replace(/^﻿/, '').split('\n').forEach(d => {
+      d = d.replace(/\r$/, '').trim();
+      if (!d || d.startsWith('#')) return;
+      let t = d.indexOf('\t'); if (t < 0) t = d.indexOf(' ');
+      if (t <= 0) return;
+      const ma = d.slice(0, t).trim(), ten = chuanTenCD(d.slice(t + 1));
+      if (maHopLe(ma) && chuan(ten)) m[ma] = ten;
+    });
+    return m;
+  }
+  function dungLaiGoc() {
+    for (let i = GOC.length - 1; i >= 0; i--) if (GOC[i].tep === 'goi') GOC.splice(i, 1);
+    const g = S.goi;
+    [[g.tam, TAM], [g.tri, TRI]].forEach(([ds, l]) => {
+      Object.keys(ds).forEach(ma => {
+        if (!g.duoi[ma]) return;
+        for (let i = GOC.length - 1; i >= 0; i--) if (GOC[i].id === ma) GOC.splice(i, 1);
+        GOC.push({ id: ma, ms: ds[ma][0], chu: ds[ma][1], tep: 'goi', giong: g.chuDe[ma] || 'Gói dữ liệu', goc: true, loai: l });
+      });
+    });
+  }
+  dungLaiGoc();
+  const soCauGoi = () => GOC.filter(c => c.tep === 'goi').length;
+  function timChuDeTen(ten) {
+    const k = chuan(ten);
+    if (k === chuan(TEN_AS[TAM])) return TAM;
+    if (k === chuan(TEN_AS[TRI])) return TRI;
+    if (k === chuan(TEN_CAO)) return CAO;
+    const d = SO().chuDe.find(x => chuan(x.ten) === k);
+    return d ? d.id : -1;
+  }
+  async function napGoi(blob) {
+    const z = await docZip(blob);
+    if (!z.ds.length) throw new Error('tệp không phải gói .zip');
+    const txt = [null, null];
+    let txtCD = null, tong = 0, boQua = 0;
+    const tieng = {};
+    for (const m of z.ds) {
+      if (m.ten.startsWith('__MACOSX/')) continue;
+      const ten = m.ten.slice(m.ten.lastIndexOf('/') + 1), th = ten.toLowerCase();
+      const loai = th === 'tam.txt' ? 0 : th === 'tri.txt' ? 1 : th === 'chu-de.txt' ? 2 : -1;
+      if (loai >= 0) {
+        if (m.goc > TRAN_TXT_GOI) throw new Error(ten + ' quá lớn');
+        const s = chuTuU8(await z.doc(m));
+        if (loai === 2) txtCD = s; else txt[loai] = s;
+        continue;
+      }
+      if (!tenHopLe(ten) || !duoiTieng(ten) || !m.goc) { boQua++; continue; }
+      if (m.goc > TRAN_TEP_GOI) throw new Error(ten + ' quá lớn');
+      tong += m.goc;
+      if (tong > TRAN_TONG_GOI) throw new Error('gói quá lớn');
+      tieng[ten] = m;
+    }
+    if (txt[0] == null && txt[1] == null) throw new Error('gói không có tam.txt / tri.txt');
+    const g = S.goi, kq = { moi: [0, 0], thay: [0, 0], tepTieng: 0, thieu: 0, boQua, chuDe: {}, maMoi: {}, maLoai: {}, them: [] };
+    const coTieng = ma => DUOI_TIENG.some(d => tieng[ma + d]) || !!g.duoi[ma];
+    const gop = [Object.assign({}, g.tam), Object.assign({}, g.tri)];
+    for (let l = 0; l < 2; l++) {
+      if (txt[l] == null) continue;
+      const them = docDsGoi(txt[l]);
+      Object.keys(them).forEach(ma => {
+        if (!coTieng(ma)) { kq.thieu++; return; }
+        if (gop[l][ma]) kq.thay[l]++; else { kq.moi[l]++; kq.maMoi[ma] = 1; }
+        kq.maLoai[ma] = l;
+        gop[l][ma] = them[ma];
+      });
+    }
+    const cdMoi = docChuDeGoi(txtCD);
+    Object.keys(cdMoi).forEach(ma => { if (gop[0][ma] || gop[1][ma]) kq.chuDe[ma] = cdMoi[ma]; });
+    for (const ten of Object.keys(tieng)) {
+      const d = duoiTieng(ten), ma = ten.slice(0, ten.length - d.length);
+      if (!gop[0][ma] && !gop[1][ma]) { kq.boQua++; continue; }
+      const du = await z.doc(tieng[ten]);
+      quenUrl('goi:' + ma);
+      await tepGhi('goi:' + ma, new Blob([du], { type: KIEU_TIENG[d] }));
+      g.duoi[ma] = d;
+      kq.tepTieng++;
+    }
+    g.tam = gop[0]; g.tri = gop[1];
+    Object.keys(g.chuDe).forEach(ma => { if (!g.tam[ma] && !g.tri[ma]) delete g.chuDe[ma]; });
+    Object.assign(g.chuDe, kq.chuDe);
+    luu();
+    dungLaiGoc();
+    if (Object.keys(kq.chuDe).length) xepChuDeGoi(kq);
+    luu();
+    log('Ánh sáng: nạp gói — +' + (kq.moi[0] + kq.moi[1]) + ' câu, cập nhật ' + (kq.thay[0] + kq.thay[1]) + ', ' + kq.tepTieng + ' tệp tiếng, thiếu tiếng ' + kq.thieu + ', bỏ qua ' + kq.boQua);
+    let s = '';
+    if (kq.moi[0] + kq.thay[0] > 0) s += (kq.moi[0] > 0 ? '+' + kq.moi[0] + ' câu Tâm' : '') + (kq.thay[0] > 0 ? (kq.moi[0] > 0 ? ', ' : '') + 'cập nhật ' + kq.thay[0] + ' câu Tâm' : '');
+    if (kq.moi[1] + kq.thay[1] > 0) s += (s ? ' · ' : '') + (kq.moi[1] > 0 ? '+' + kq.moi[1] + ' câu Trí' : '') + (kq.thay[1] > 0 ? (kq.moi[1] > 0 ? ', ' : '') + 'cập nhật ' + kq.thay[1] + ' câu Trí' : '');
+    kq.them.forEach(x => { s += (s ? ' · ' : '') + x; });
+    return 'Đã nạp gói: ' + (s || 'không có câu nào mới') + (kq.thieu > 0 ? ' · ' + kq.thieu + ' câu thiếu tệp tiếng (bỏ qua)' : '');
+  }
+  function xepChuDeGoi(kq) {
+    const nhom = {}, loi = {}, daTim = {};
+    Object.keys(kq.chuDe).forEach(ma => {
+      const ten = kq.chuDe[ma];
+      const g = GOC.find(c => c.id === ma);
+      if (!g || SO().bo[ma]) return;
+      const k = chuan(ten);
+      let id, tao = false;
+      if (daTim[k] != null) id = daTim[k];
+      else {
+        id = timChuDeTen(ten);
+        if (id < 0) { id = themChuDe(ten); tao = id >= 0; }
+        daTim[k] = id;
+      }
+      if (id < 0) { loi[ten] = (loi[ten] || 0) + 1; return; }
+      const d = nhom[id] || (nhom[id] = [0, 0, 0, 0]);
+      if (tao) d[3] = 1;
+      const truoc = loaiCua(g);
+      if (truoc !== id) doiLoaiCau(ma, id);
+      if (kq.maMoi[ma]) d[0]++; else if (truoc !== id) d[1]++; else d[2]++;
+      const l = kq.maLoai[ma];
+      if (l != null) { if (kq.maMoi[ma]) kq.moi[l]--; else kq.thay[l]--; }
+    });
+    Object.keys(nhom).forEach(id => {
+      const d = nhom[id];
+      let s = d[0] > 0 ? '+' + d[0] + ' câu' : '';
+      if (d[1] > 0) s += (s ? ', ' : '') + 'chuyển ' + d[1] + ' câu';
+      if (d[2] > 0) s += (s ? ', ' : '') + 'cập nhật ' + d[2] + ' câu';
+      kq.them.push(s + (d[0] + d[1] > 0 ? ' vào chủ đề ' : ' ở chủ đề ') + tenCD(+id) + (d[3] ? ' (chủ đề mới)' : ''));
+    });
+    Object.keys(loi).forEach(t => kq.them.push('không tạo được chủ đề ' + t + ' (đã đủ ' + TOI_DA_CHU_DE + ' chủ đề) — ' + loi[t] + ' câu để ở chỗ cũ'));
   }
 
   /* ---------- Ghi âm lời nhắc + sửa bản ghi (GhiLoi, SuaGhi) ---------- */
@@ -2915,6 +3136,265 @@
     doi('tim');
   }
 
+  /* ---------- Sao lưu · chuyển máy (SaoLuu / SaoLuuMay) — bản iPhone ----------
+     Một tệp .zip: gadio-sao-luu.txt (đầu tệp), du-lieu.json (sổ của app), tep/… (tiếng, ảnh trong bộ nhớ trình duyệt).
+     Khôi phục = GỘP: cái chưa có thì thêm, có rồi thì giữ — không xoá gì, không trùng. */
+  const DAU_SL = 'GADIO-SAO-LUU', DINH_DANG_SL = 1, KHO_KP = 'gadio-khoi-phuc';
+  md('saoLuu', { cuoi: 0, cuoiCo: 0 });
+  const SL = { viec: '', xong: false, pt: 0, loi: '', kq: '', file: null, tenFile: '', khoi: null, co: null, dangDem: false };
+  async function tepKhoa() {
+    const d = await db();
+    return new Promise((ok, loi) => { const r = d.transaction('tep').objectStore('tep').getAllKeys(); r.onsuccess = () => ok(r.result || []); r.onerror = () => loi(r.error); });
+  }
+  const laTaiVeKhoa = k => String(k).indexOf('tai:') === 0;
+  async function demCoSL() {
+    if (SL.dangDem) return;
+    SL.dangDem = true;
+    try {
+      let taiVe = 0, con = 0;
+      for (const k of await tepKhoa()) {
+        const b = await tepDoc(k).catch(() => null);
+        const n = b && b.size || 0;
+        if (laTaiVeKhoa(k)) taiVe += n; else con += n;
+      }
+      con += (localStorage.getItem(KHO) || '').length;
+      SL.co = { taiVe, con };
+      if (window.RB) doi('saoluu');
+    } catch (e) { SL.co = { taiVe: 0, con: 0 }; }
+    SL.dangDem = false;
+  }
+  const chuCo = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  function ngayVN(ms) { const d = new Date(ms); return hai(d.getDate()) + '/' + hai(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + hai(d.getHours()) + ':' + hai(d.getMinutes()); }
+  function tomTatSL(s) {
+    const b = [];
+    const so = s.asSo || {};
+    const nCau = (so.them || []).length;
+    if (nCau) b.push(nCau + ' câu ánh sáng tự thêm');
+    if ((so.chuDe || []).length) b.push(so.chuDe.length + ' chủ đề');
+    const nNote = ((s.note || {}).ds || []).length;
+    if (nNote) b.push(nNote + ' note');
+    const nCR = ((s.canRao || {}).ds || []).length;
+    if (nCR) b.push(nCR + ' lần cạn ráo');
+    const y = s.ytSo || {};
+    if ((y.luu || []).length) b.push(y.luu.length + ' mục ▶ Radio đã lưu');
+    if ((s.theGioi || []).length) b.push(s.theGioi.length + ' đài thế giới');
+    const g = s.goi || {};
+    const nGoi = Object.keys(g.tam || {}).length + Object.keys(g.tri || {}).length;
+    if (nGoi) b.push(nGoi + ' câu từ gói');
+    return b.length ? b.join(', ') : 'cài đặt và lịch sử nghe';
+  }
+  function tinSL() {
+    if (!SL.co) demCoSL();
+    const c = SL.co || { taiVe: 0, con: 0 };
+    return { cuoi: S.saoLuu.cuoi ? ngayVN(S.saoLuu.cuoi) + (S.saoLuu.cuoiCo ? ' · ' + chuCo(S.saoLuu.cuoiCo) : '') : '',
+      ghiDai: 0, ghiDaiChu: '', taiVe: c.taiVe, taiVeChu: chuCo(c.taiVe), conLai: c.con,
+      noiSao: 'Tải về (mở bằng app Tệp)', tu: false, ky: 7, canQuyen: false, luuRieng: false, coTu: false, choGui: !!SL.file, tenFile: SL.tenFile };
+  }
+  function ttSL() { return { viec: SL.viec, xong: SL.xong, pt: SL.pt, loi: SL.loi, kq: SL.kq }; }
+  function ganSL(viec) { SL.viec = viec; SL.xong = false; SL.pt = 0; SL.loi = ''; SL.kq = ''; }
+  function xongSL(loi, kq) { SL.xong = true; SL.pt = 100; SL.loi = loi || ''; SL.kq = kq || ''; doi('saoluu'); }
+
+  async function lamBanSaoLuu(taiVe) {
+    luuNgay();
+    const tep = [];
+    const s = JSON.parse(localStorage.getItem(KHO) || '{}');
+    const ds = [];
+    const khoa = (await tepKhoa()).filter(k => taiVe || !laTaiVeKhoa(k));
+    let i = 0;
+    for (const k of khoa) {
+      const b = await tepDoc(k).catch(() => null);
+      if (b && b.size) { const ten = 'tep/' + (i++) + '.bin'; ds.push({ ten, khoa: k, kieu: b.type || '' }); tep.push({ ten, du: b }); }
+      SL.pt = Math.round(40 * (++SL.pt0) / Math.max(1, khoa.length));
+    }
+    const luc = now();
+    const dau = DAU_SL + '\ndinhDang\t' + DINH_DANG_SL + '\nluc\t' + luc + '\nmay\tiphone\nban\t' + PHIEN_BAN + '\ntomTat\t' + tomTatSL(s) + '\n';
+    tep.unshift({ ten: 'gadio-sao-luu.txt', du: utf8(dau) }, { ten: 'du-lieu.json', du: utf8(JSON.stringify(s)) }, { ten: 'tep/danh-sach.json', du: utf8(JSON.stringify(ds)) });
+    const z = await lamZip(tep, (x, n) => { SL.pt = 40 + Math.round(55 * x / n); });
+    const d = new Date(luc);
+    const ten = 'Gadio sao lưu ' + d.getFullYear() + '-' + hai(d.getMonth() + 1) + '-' + hai(d.getDate()) + ' ' + hai(d.getHours()) + hai(d.getMinutes()) + '.zip';
+    S.saoLuu.cuoi = luc; S.saoLuu.cuoiCo = z.size; luu();
+    return { z, ten, tomTat: tomTatSL(s) };
+  }
+  function taiFile(blob, ten) {
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u; a.download = ten; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 60000);
+  }
+  function batDauSaoLuu(viec, taiVe) {
+    if (SL.viec && !SL.xong) return;
+    ganSL(viec); SL.pt0 = 0;
+    (async () => {
+      try {
+        const r = await lamBanSaoLuu(taiVe);
+        SL.file = new File([r.z], r.ten, { type: 'application/zip' }); SL.tenFile = r.ten;
+        SL.co = null;
+        if (viec !== 'gui') taiFile(SL.file, r.ten);
+        log('Sao lưu: ' + r.ten + ' · ' + chuCo(r.z.size));
+        xongSL('', viec === 'gui' ? '' : 'Đã làm tệp ' + r.ten + ' (' + chuCo(r.z.size) + '): ' + r.tomTat + '.\n'
+          + 'iPhone hỏi thì bấm Tải về — tệp nằm trong app Tệp › Tải về. Không thấy thì bấm "Lưu / gửi tệp vừa làm" bên dưới, chọn Lưu vào Tệp hoặc gửi qua Zalo, Gmail.');
+      } catch (e) { log('Sao lưu hỏng: ' + (e && e.message)); xongSL('Không làm được bản sao lưu: ' + (e && e.message || e)); }
+    })();
+  }
+  function guiFileSL() {
+    const f = SL.file;
+    if (!f) { bao('Bấm Sao lưu trước đã'); return; }
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f], title: f.name }).catch(e => {
+        if (!e || e.name === 'AbortError') return;
+        if (e.name === 'NotAllowedError') { bao('Tệp đã sẵn sàng — bấm "Lưu / gửi tệp vừa làm" để gửi'); doi('saoluu'); return; }
+        taiFile(f, f.name); bao('Máy không mở được bảng gửi — đã tải tệp về, mở app Tệp để gửi');
+      });
+    } else { taiFile(f, f.name); bao('Đã tải tệp về — mở app Tệp › Tải về để gửi'); }
+  }
+
+  /* ---------- Khôi phục: đọc tệp, hỏi, gộp ---------- */
+  async function docDauSL(f) {
+    const z = await docZip(f);
+    const m = z.ds.find(x => x.ten === 'gadio-sao-luu.txt');
+    if (!m) return null;
+    const s = chuTuU8(await z.doc(m));
+    if (s.split('\n')[0].trim() !== DAU_SL) return null;
+    const dau = {};
+    s.split('\n').slice(1).forEach(d => { const t = d.indexOf('\t'); if (t > 0) dau[d.slice(0, t)] = d.slice(t + 1).trim(); });
+    dau.z = z;
+    return dau;
+  }
+  function chonKhoiPhuc() {
+    chonTep('.zip,application/zip,application/x-zip-compressed,application/octet-stream').then(async f => {
+      if (!f) return;
+      let dau = null;
+      try { dau = await docDauSL(f); } catch (e) { bao('Không mở được tệp đã chọn: ' + (e && e.message)); return; }
+      if (!dau) { bao('Tệp này không phải bản sao lưu Gadio'); return; }
+      if (dau.may !== 'iphone') { bao('Đây là bản sao lưu của Gadio trên Android — bản iPhone chưa đọc được kiểu tệp này'); return; }
+      SL.khoi = { f, dau };
+      const luc = +dau.luc || 0;
+      try {
+        RB.khoiHoi({ moiHon: (+dau.dinhDang || 1) > DINH_DANG_SL, ngay: luc ? ngayVN(luc) : '', tomTat: dau.tomTat || '', co: chuCo(f.size) });
+      } catch (e) { }
+    });
+  }
+
+  const KHOA_ID = ['id', 'ma', 'u', 'k', 'luc'];
+  function gopGiaTri(cu, moi) {
+    if (cu === undefined || cu === null) return moi;
+    if (moi === undefined || moi === null) return cu;
+    if (Array.isArray(cu) && Array.isArray(moi)) {
+      if (!moi.length) return cu;
+      if (moi.every(x => x === null || typeof x !== 'object')) {
+        if (cu.length === moi.length && cu.every(x => typeof x === 'number')) return cu;
+        moi.forEach(x => { if (cu.indexOf(x) < 0) cu.push(x); });
+        return cu;
+      }
+      const k = KHOA_ID.find(kk => moi.every(x => x && x[kk] != null));
+      if (!k) return cu;
+      const co = {};
+      cu.forEach(x => { if (x && x[k] != null) co[x[k]] = 1; });
+      moi.forEach(x => { if (!co[x[k]]) { cu.push(x); co[x[k]] = 1; } });
+      return cu;
+    }
+    if (typeof cu === 'object' && typeof moi === 'object' && !Array.isArray(cu) && !Array.isArray(moi)) {
+      Object.keys(moi).forEach(k => { cu[k] = k in cu ? gopGiaTri(cu[k], moi[k]) : moi[k]; });
+      return cu;
+    }
+    return cu;
+  }
+  function gopTK(cu, moi) {
+    if (!moi) return;
+    ['ngay', 'ten'].forEach(k => { const a = cu[k] = cu[k] || {}; Object.keys(moi[k] || {}).forEach(x => { a[x] = Math.max(a[x] || 0, moi[k][x] || 0); }); });
+    if (Array.isArray(moi.gio)) cu.gio = (cu.gio || []).map((v, i) => Math.max(v || 0, moi.gio[i] || 0));
+    ['tt', 'nl', 'soBuoi', 'soTap'].forEach(k => { cu[k] = Math.max(cu[k] || 0, moi[k] || 0); });
+    if (moi.batDau && (!cu.batDau || moi.batDau < cu.batDau)) cu.batDau = moi.batDau;
+    if (moi.daiNhat && (!cu.daiNhat || moi.daiNhat.ms > cu.daiNhat.ms)) cu.daiNhat = moi.daiNhat;
+  }
+  function gopAnhSang(cu, moi) {
+    if (!moi) return;
+    // chủ đề: khớp theo tên, chưa có thì tạo mã mới — rồi đổi mã trong câu của bản sao lưu cho khớp
+    const doiMa = {};
+    let maMoi = 2;
+    (cu.chuDe || []).forEach(d => { maMoi = Math.max(maMoi, d.id + 1); });
+    (cu.them || []).forEach(c => { if (c.loai !== CAO) maMoi = Math.max(maMoi, c.loai + 1); });
+    Object.keys(cu.doiLoai || {}).forEach(k => { const l = cu.doiLoai[k]; if (l !== CAO) maMoi = Math.max(maMoi, l + 1); });
+    (moi.chuDe || []).forEach(d => {
+      const k = chuan(d.ten);
+      const co = (cu.chuDe || []).find(x => chuan(x.ten) === k);
+      if (co) doiMa[d.id] = co.id;
+      else if ((cu.chuDe || []).length < TOI_DA_CHU_DE) {
+        if (maMoi === CAO) maMoi++;
+        cu.chuDe.push({ id: maMoi, ten: d.ten, bat: d.bat !== false });
+        doiMa[d.id] = maMoi++;
+      } else doiMa[d.id] = TAM;
+    });
+    const ma = l => l === TAM || l === TRI || l === CAO ? l : doiMa[l] != null ? doiMa[l] : TAM;
+    const coCau = {};
+    (cu.them || []).forEach(c => { coCau[c.id] = 1; });
+    (moi.them || []).forEach(c => { if (!coCau[c.id]) { c.loai = ma(c.loai); cu.them.push(c); } });
+    Object.keys(moi.doiLoai || {}).forEach(k => { if (!(k in cu.doiLoai)) cu.doiLoai[k] = ma(moi.doiLoai[k]); });
+    ['bo', 'tat', 'daPhat', 'luot'].forEach(k => { cu[k] = cu[k] || {}; Object.keys(moi[k] || {}).forEach(x => { if (!(x in cu[k])) cu[k][x] = moi[k][x]; }); });
+  }
+  const laMayMoi = s => !(s.tk && s.tk.batDau) && !((s.asSo || {}).them || []).length && !((s.note || {}).ds || []).length && !((s.canRao || {}).ds || []).length;
+  async function lamKhoiPhuc() {
+    const k = SL.khoi;
+    SL.khoi = null;
+    if (!k) return 'Chọn lại tệp sao lưu';
+    if (GL.tt === GR_GHI) return 'Đang ghi âm — dừng ghi rồi khôi phục';
+    ganSL('khoi');
+    (async () => {
+      try {
+        const z = k.dau.z;
+        const dm = z.ds.find(x => x.ten === 'du-lieu.json');
+        if (!dm) throw new Error('tệp sao lưu thiếu dữ liệu');
+        const moi = JSON.parse(chuTuU8(await z.doc(dm)));
+        SL.pt = 10;
+        const dsm = z.ds.find(x => x.ten === 'tep/danh-sach.json');
+        const ds = dsm ? JSON.parse(chuTuU8(await z.doc(dsm))) : [];
+        const coKhoa = {};
+        (await tepKhoa()).forEach(x => { coKhoa[x] = 1; });
+        let them = 0;
+        for (let i = 0; i < ds.length; i++) {
+          const x = ds[i];
+          SL.pt = 10 + Math.round(70 * (i + 1) / Math.max(1, ds.length));
+          if (coKhoa[x.khoa]) continue;
+          const m = z.ds.find(y => y.ten === x.ten);
+          if (!m) continue;
+          await tepGhi(x.khoa, new Blob([await z.doc(m)], { type: x.kieu || '' }));
+          them++;
+        }
+        luuNgay();
+        const cu = JSON.parse(localStorage.getItem(KHO) || '{}');
+        const moiTinh = laMayMoi(cu);
+        if (moiTinh) ['as', 'tron', 'giong', 'thu', 'video', 'canAm', 'daiChinh', 'cuoi', 'saoLuu'].forEach(x => { if (moi[x] !== undefined) cu[x] = moi[x]; });
+        gopTK(cu.tk = cu.tk || {}, moi.tk);
+        gopAnhSang(cu.asSo = cu.asSo || { them: [], doiLoai: {}, bo: {}, tat: {}, daPhat: {}, luot: {}, chuDe: [] }, moi.asSo);
+        ['tk', 'asSo', 'vt'].forEach(x => { delete moi[x]; });
+        Object.keys(moi.vt || {}).forEach(x => { cu.vt = cu.vt || {}; if (!(x in cu.vt)) cu.vt[x] = moi.vt[x]; });
+        if (moi.ytSo && cu.ytSo && !(cu.ytSo.hang || []).length) { cu.ytSo.hang = moi.ytSo.hang || []; cu.ytSo.vi = moi.ytSo.vi; cu.ytSo.nl = moi.ytSo.nl; cu.ytSo.nm = moi.ytSo.nm; cu.ytSo.nt = moi.ytSo.nt; cu.ytSo.tiep = moi.ytSo.tiep; }
+        if (moi.ytSo) delete moi.ytSo.hang;
+        gopGiaTri(cu, moi);
+        if (cu.ytSo && cu.ytSo.tim && cu.ytSo.tim.length > 8) cu.ytSo.tim.length = 8;
+        localStorage.setItem(KHO, JSON.stringify(cu));
+        const luc = +k.dau.luc || 0;
+        localStorage.setItem(KHO_KP, JSON.stringify({ ok: true, ngay: luc ? ngayVN(luc) : '', chu: 'đã gộp ' + (k.dau.tomTat || 'dữ liệu') + (them ? ' · thêm ' + them + ' tệp tiếng/ảnh' : '') + '.' }));
+        window.removeEventListener('pagehide', luuNgay);
+        S = cu;
+        SL.xong = true; SL.pt = 100;
+        setTimeout(() => location.reload(), 700);
+      } catch (e) {
+        log('Khôi phục hỏng: ' + (e && e.message));
+        xongSL('Khôi phục chưa xong: ' + (e && e.message || e) + '. Dữ liệu đang có vẫn còn nguyên.');
+      }
+    })();
+    return '';
+  }
+  function baoKhoiPhuc() {
+    const s = localStorage.getItem(KHO_KP);
+    if (!s) return '';
+    localStorage.removeItem(KHO_KP);
+    log('Khôi phục: ' + s);
+    return s;
+  }
+
   /* ---------- Vòng nhịp 1 giây ---------- */
   let nhipTruoc = now();
   setInterval(() => {
@@ -3115,6 +3595,24 @@
     return ytDao(kh) ? '1' : '0';
   };
   A.coYt = () => false;
+  /* Sao lưu · chuyển máy (phần lõi ở 85-saoluu.js) */
+  A.coSaoLuu = () => true;
+  A.saoLuuTin = () => JS(tinSL());
+  A.saoLuuTT = () => JS(ttSL());
+  A.saoLuuDaXem = () => { if (SL.xong) SL.viec = ''; };
+  A.saoLuuNgay = (ghiDai, taiVe) => batDauSaoLuu('sao', !!taiVe && taiVe !== 'false');
+  A.saoLuuChon = (ghiDai, taiVe) => batDauSaoLuu('sao', !!taiVe && taiVe !== 'false');
+  A.saoLuuGui = (ghiDai, taiVe) => batDauSaoLuu('gui', !!taiVe && taiVe !== 'false');
+  A.saoLuuMoGui = () => guiFileSL();
+  A.khoiPhucChon = () => chonKhoiPhuc();
+  A.saoLuuDs = () => '[]';
+  A.khoiPhucTu = () => chonKhoiPhuc();
+  A.saoLuuXinQuyen = () => { };
+  A.khoiPhucLam = () => lamKhoiPhuc();
+  A.baoKhoiPhuc = () => baoKhoiPhuc();
+  A.tuSaoLuu = () => bao('Trang web không tự ghi tệp được — nhớ bấm Sao lưu thỉnh thoảng nha');
+  A.luuRieng = () => { };
+  A.chepRiengNgay = () => { };
   /* ▶ Radio — CauYt / SoYt (phần lõi ở 25-yt.js) */
   A.ytChinh = () => JS(chinhYtJson());
   A.ytHieu = q => {
@@ -3415,8 +3913,17 @@
     return n === 0 ? 'Đã xoá chủ đề ' + ten : 'Đã xoá chủ đề ' + ten + (+xoa ? ' và ' + n + ' câu trong đó' : ' · ' + n + ' câu chuyển về ' + TEN_AS[TAM]);
   };
   A.layLaiCauGoc = () => 'Đã lấy lại ' + layLaiGoc() + ' câu có sẵn đã xoá';
-  A.chonGoiCau = () => bao('Bản iPhone chưa nạp được gói câu .zip — dùng "Thêm câu" để dán câu vào');
-  A.soCauGoi = () => 0;
+  A.chonGoiCau = () => {
+    chonTep('.zip,application/zip,application/x-zip-compressed,application/octet-stream').then(async f => {
+      if (!f) return;
+      bao('Đang nạp gói…');
+      let r;
+      try { r = await napGoi(f); } catch (e) { r = 'Không nạp được gói: ' + (e && e.message || e); log('Ánh sáng: nạp gói hỏng — ' + (e && e.message)); }
+      try { RB.toi && RB.toi('anhsang'); } catch (x) { }
+      doi('anhsang'); bao(r);
+    });
+  };
+  A.soCauGoi = () => soCauGoi();
   A.napGoiTep = () => '';
   // ghi âm lời nhắc
   A.ghiLoi = () => JS({ tt: GL.tt, ms: GL.msGhi, muc: GL.muc, dai: daiGhi(), nghe: GL.dangNghe, bao: GL.bao, quyen: GL.quyen !== false, tuChoi: GL.tuChoi,

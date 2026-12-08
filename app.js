@@ -4271,6 +4271,7 @@
     if (m.loi) h += '<div class="the-rieng"><div class="t1">Chưa xong</div><div class="t2">' + e(m.loi) + '</div></div>';
     else if (m.xong) h += '<div class="the-nguon co"><div class="t2 cach">' + e(m.xong).replace(/\n/g, '<br>') + '</div></div>';
     h += '<div id="slTien"></div>';
+    if (t.choGui) h += '<div class="hang"><button class="nut dam" data-hd="slGuiNgay">' + IC.gui + 'Lưu / gửi tệp vừa làm</button></div>';
     h += '<p class="ghi">Gói câu ánh sáng, chủ đề, note, Cạn ráo, link ▶ Radio, đài đã thêm, lịch sử nghe… vào MỘT tệp. Máy hỏng hay đổi máy: '
       + 'cài Gadio rồi bấm Khôi phục — dữ liệu được gộp vào, không mất, không trùng.</p>';
     h += muc('SAO LƯU');
@@ -4281,8 +4282,9 @@
     h += '<p class="ghi">Tệp khoảng ' + coChuSL(co) + '</p>';
     h += '<div class="hang"><button class="nut dam" data-hd="slNgay">' + IC.saoLuu + 'Sao lưu vào máy</button></div>';
     h += '<div class="hang"><button class="nut" data-hd="slGui">' + IC.gui + 'Gửi đi…</button><button class="nut" data-hd="slChon">Lưu vào chỗ khác…</button></div>';
-    h += '<p class="ghi">“Sao lưu vào máy” cất tệp ở <b>' + e(t.noiSao || '') + '</b> — gỡ app vẫn còn. Đổi máy: “Gửi đi” qua Zalo, Gmail, Drive… '
-      + 'rồi trên máy mới mở tệp đó bằng Gadio (hoặc vào đây bấm Khôi phục).</p>';
+    h += '<p class="ghi">“Sao lưu vào máy” tải tệp .zip về <b>' + e(t.noiSao || '') + '</b> — xoá dữ liệu Safari vẫn còn tệp. Nên sao lưu thỉnh thoảng, nhất là trước khi đổi máy. '
+      + 'Đổi máy: “Gửi đi” qua Zalo, Gmail, Drive… rồi trên máy mới mở Gadio, vào đây bấm Khôi phục và chọn tệp đó.</p>';
+    if (t.coTu !== false) {
     h += muc('TỰ SAO LƯU');
     h += oTick('slTu', !!t.tu, 'Tự sao lưu ' + (t.ky === 1 ? 'mỗi ngày' : 'mỗi tuần'),
       'Lúc bạn rời app, tới hạn thì app tự làm một bản (không kèm bản ghi đài), giữ 3 bản mới nhất ở ' + (t.noiSao || ''));
@@ -4292,6 +4294,7 @@
       if (t.cuoiTu) h += '<p class="ghi">Lần tự sao lưu gần nhất: ' + e(t.cuoiTu) + '</p>';
       if (t.loiTu) h += '<p class="ghi cam">Lần tự sao lưu trước chưa được: ' + e(t.loiTu) + '</p>';
     }
+    } // hết mục tự sao lưu (iPhone ẩn)
     h += muc('KHÔI PHỤC · CHUYỂN MÁY');
     const dsSL = J(A.saoLuuDs());
     if (Array.isArray(dsSL) && dsSL.length) {
@@ -4302,6 +4305,7 @@
     }
     h += '<div class="hang"><button class="nut' + (Array.isArray(dsSL) && dsSL.length ? '' : ' dam') + '" data-hd="slKhoi">' + IC.lamMoi + 'Khôi phục từ tệp sao lưu…</button></div>';
     h += '<p class="ghi">Gộp vào dữ liệu đang có: cái chưa có thì thêm, có rồi thì giữ — không xoá gì, không trùng. Khôi phục xong app tự mở lại.</p>';
+    if (t.coTu !== false) {
     h += muc('GHI ÂM LƯU RIÊNG');
     h += oTick('slRieng', !!t.luuRieng, 'Chép ghi âm ra bộ nhớ máy',
       'Bản ghi đài, câu ánh sáng ghi giọng mình, ghi âm trong note có thêm một bản ở ' + (t.noiGhi || '') + ' — mở bằng app Tệp, gỡ app vẫn còn.');
@@ -4311,6 +4315,7 @@
       if (t.riengCho) h += '<div class="hang"><button class="nut nho" data-hd="slChepRieng">Chép ngay</button></div>';
       h += '<p class="ghi">Muốn app nhẹ bớt: chép ra rồi xoá bớt bản ghi cũ trong app — bản ở ngoài vẫn còn.</p>';
     }
+    } // hết mục ghi âm lưu riêng (iPhone ẩn)
     h += '</div>';
     man.innerHTML = h;
     capSL();
@@ -4646,6 +4651,7 @@
       }
       case 'slNgay': if (!banSL()) { A.saoLuuNgay(!!hienTai().ghiDai, !!hienTai().taiVe); window.scrollTo(0, 0); setTimeout(capSL, 150); } break;
       case 'slGui': if (!banSL()) { A.saoLuuGui(!!hienTai().ghiDai, !!hienTai().taiVe); window.scrollTo(0, 0); setTimeout(capSL, 150); } break;
+      case 'slGuiNgay': A.saoLuuMoGui(); break;
       case 'slChon': if (!banSL()) A.saoLuuChon(!!hienTai().ghiDai, !!hienTai().taiVe); break;
       case 'slKhoi': if (!banSL()) A.khoiPhucChon(); break;
       case 'slKhoiTu': if (!banSL()) A.khoiPhucTu(x.ma); break;
