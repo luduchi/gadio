@@ -467,7 +467,7 @@
     datKhungYt();
     YTP.henCham = setTimeout(() => {
       if (P.cur && P.cur.y && P.cur.y.id === id && P.tt === DANG_NAP && (YTP.tt === -1 || YTP.tt === 5)) { YTP.canCham = true; doi('phat'); }
-    }, 3500);
+    }, 6000);
   }
   function ytSan() {
     YTP.san = true; YTP.am = -1; YTP.cam = null;

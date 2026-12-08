@@ -1127,7 +1127,7 @@
     datKhungYt();
     YTP.henCham = setTimeout(() => {
       if (P.cur && P.cur.y && P.cur.y.id === id && P.tt === DANG_NAP && (YTP.tt === -1 || YTP.tt === 5)) { YTP.canCham = true; doi('phat'); }
-    }, 3500);
+    }, 6000);
   }
   function ytSan() {
     YTP.san = true; YTP.am = -1; YTP.cam = null;
@@ -3023,7 +3023,7 @@
     o.tt = P.tt;
     o.ttChu = P.tt === DANG_NAP ? 'Đang nạp…' : P.tt === DANG_PHAT ? (P.cho ? 'Đang nạp… (mạng chậm)' : 'Đang phát') : P.tt === TAM_DUNG ? 'Tạm dừng'
       : P.tt === HET ? (k ? 'Kênh ngưng phát' : y ? (SOY.tu ? 'Hết bài — hàng chờ đã hết.' : 'Hết bài. "Tự phát bài kế" đang tắt.') : 'Đã nghe hết tập') : P.tt === LOI ? P.loi : '';
-    if (y && YTP.canCham && P.tt === DANG_NAP) o.ttChu = 'Chạm vào khung video phía trên một lần để bắt đầu nghe';
+    if (y && YTP.canCham && P.tt === DANG_NAP) o.ttChu = 'Đang nạp… Nếu YouTube đang chạy quảng cáo thì chờ chút. Nếu khung video đứng yên, chạm vào nó một lần.';
     o.chay = dangChay();
     o.ghiChu = P.ghiChu;
     if (S.tron.bat) o.on = tenOn(S.tron.loai, S.tron.nhip);
